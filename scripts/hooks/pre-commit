@@ -1,0 +1,3 @@
+#!/bin/sh
+# 有効化: git config core.hooksPath scripts/hooks
+exec node "$(dirname "$0")/../check-secrets.js" commit

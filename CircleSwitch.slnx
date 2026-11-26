@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/CircleSwitch.Core/CircleSwitch.Core.csproj" />
+  <Project Path="src/CircleSwitch.App/CircleSwitch.App.csproj" />
+  <Project Path="tests/CircleSwitch.Tests/CircleSwitch.Tests.csproj" />
+  <Project Path="tests/CircleSwitch.Smoke/CircleSwitch.Smoke.csproj" />
+</Solution>

@@ -1,0 +1,30 @@
+# 隔離 SDK・作業用・ビルド出力
+.dotnet/
+.cache/
+.secrets/
+bin/
+obj/
+publish/
+Releases/
+
+# Claude・AI 用の指示と設定（手元だけ）
+CLAUDE.md
+AGENTS.md
+.claude/
+.codex/
+
+# 開発メモ（手元だけ）
+PROJECT.md
+BACKLOG.md
+docs/PLAN.md
+docs/TRY-STAGE1.md
+docs/design/local/
+
+# エディタ・実行時の生成物
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+*.log

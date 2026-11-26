@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <!-- トレイアイコン（NotifyIcon）だけに使う。ImplicitUsings は無効なので WPF の型名とは衝突しない。
+         使う側は System.Windows.Forms を using せず、完全修飾で書く。 -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WFO0003 は「拡大率の指定をマニフェストでなく WinForms の API で」という警告。
+         画面は WPF なので、PerMonitorV2 の指定は app.manifest が正しい（消さない）。 -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 製品の版（MAJOR.MINOR.PATCH）。正はこの1か所（CursorJump と同じ）。
+         コードを変えたらコミット前に上げる: 互換を壊す→MAJOR、機能追加→MINOR（PATCH は0）、修正→PATCH。タグは vX.Y.Z。
+         Directory.Build.props に置かないのは、Core は配布物の部品で単独の版を持たず、
+         dev.ps1 release が zip の名前をこのファイルから読むため（置き場所を1つにする）。 -->
+    <Version>0.1.0</Version>
+    <!-- .NET の探索先。SDK は publish の時しか埋め込まない（Microsoft.NET.Publish.targets で確認）。
+         環境変数で渡さないのは、このアプリから起動した他アプリにまで伝わるため。
+         AppRelative だけを探すので、PC共通の .NET や DOTNET_ROOT には落ちない。 -->
+    <AppHostDotNetSearch>AppRelative</AppHostDotNetSearch>
+    <!-- 試用する exe（Debug。publish/CircleSwitch/）は隔離 SDK を使う。bin/ の exe は起動できない。 -->
+    <AppHostRelativeDotNet Condition="'$(Configuration)' != 'Release'">../../.dotnet</AppHostRelativeDotNet>
+    <!-- 配布物（Release）は exe の横の runtime/ に同梱した .NET を使う（dev.ps1 release が写す）。
+         標準の自己完結型は隔離 SDK に runtime pack が無く、NuGet の取得元も空なので使えない。 -->
+    <AppHostRelativeDotNet Condition="'$(Configuration)' == 'Release'">runtime</AppHostRelativeDotNet>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CircleSwitch.Core\CircleSwitch.Core.csproj" />
+  </ItemGroup>
+</Project>
