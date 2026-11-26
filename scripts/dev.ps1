@@ -9,8 +9,9 @@
     build      全体をビルドし、試用する exe を publish\CircleSwitch\ に作る
     test       ビルドして自動テスト
     smoke      ビルドして合成入力の通し試験（60秒以上無操作の時だけ動く）
-    release    ビルド・テストの後、配布用の Releases\CircleSwitch-<版>-win-x64.zip を作る
-               （.NET は exe の横の runtime\ に同梱。版は App の csproj の <Version>）
+    release    ビルド・テストの後、配布用のインストーラーと更新用の一式を Releases\ に作る（Velopack の vpk。2026-11-26）
+               （.NET は exe の横の runtime\ に同梱。版は App の csproj の <Version>。
+                変更点は docs\release-notes\v<版>.md が要る。GitHub へ上げるのは別（ユーザーの承認の後）
 #>
 param([Parameter(Mandatory)][ValidateSet('check-env', 'version', 'build', 'test', 'smoke', 'release')][string]$Task)
 
@@ -108,9 +109,12 @@ $version = ([xml](Get-Content -LiteralPath $csproj -Raw)).Project.PropertyGroup.
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "App の csproj の <Version> が MAJOR.MINOR.PATCH ではない: '$version'" }
 
 $releases = Join-Path $root 'Releases'
-$zip = Join-Path $releases "CircleSwitch-$version-win-x64.zip"
-# 既にある配布物は上書きしない（版を上げ忘れた再作成を防ぐ。作り直すなら旧 zip を隔離してから）
-if (Test-Path -LiteralPath $zip) { throw "既にある: Releases\$(Split-Path $zip -Leaf)。上書きしない（版を上げるか、旧 zip を隔離してから再実行）" }
+$full = Join-Path $releases "CircleSwitch-$version-full.nupkg"
+# 既にある配布物は上書きしない（版を上げ忘れた再作成を防ぐ。作り直すなら旧い物を隔離してから）
+if (Test-Path -LiteralPath $full) { throw "既にある: Releases\$(Split-Path $full -Leaf)。上書きしない（版を上げるか、旧い物を隔離してから再実行）" }
+# 変更点は更新の知らせに埋め込まれる。無いと知らせの欄が空になる（CursorJump v1.4.2 の事故）
+$notes = Join-Path $root "docs\release-notes\v$version.md"
+if (-not (Test-Path -LiteralPath $notes)) { throw "変更点が無い: docs\release-notes\v$version.md を先に書く" }
 
 # 作業フォルダは実行ごとに新しく作る（中身を消して使い回さない。古いものは不要になれば隔離する）
 $work = Join-Path $cache ("release\{0}-{1:yyyyMMdd-HHmmss}" -f $version, (Get-Date))
@@ -170,9 +174,23 @@ foreach ($name in 'LICENSE.txt', 'ThirdPartyNotices.txt') {
     else { Write-Warning ".dotnet\$name が無いので同梱しない" }
 }
 
-# zip の中は CircleSwitch\ フォルダ1つ。利用者は展開して CircleSwitch\CircleSwitch.App.exe を起動する
+# インストーラー（Velopack）。vpk はこのフォルダの .config\dotnet-tools.json の版だけを使う（PC共通には入れない）。
+# 取得先は NuGet.config の対応表で vpk に限る。版はアプリの Velopack と同じにそろえる
+$code = (Start-Isolated $dotnetExe @('tool', 'restore')).Code
+if ($code) { exit $code }
 New-Item -ItemType Directory -Force -Path $releases | Out-Null
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($app, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
-'作成: Releases\{0}（{1:N1} MB）' -f (Split-Path $zip -Leaf), ((Get-Item -LiteralPath $zip).Length / 1MB)
+$code = (Start-Isolated $dotnetExe @('tool', 'run', 'vpk', '--',
+    'pack', '--packId', 'CircleSwitch', '--packVersion', $version, '--packDir', $app,
+    '--mainExe', 'CircleSwitch.App.exe', '--packTitle', 'CircleSwitch',
+    '--releaseNotes', $notes, '--outputDir', $releases)).Code
+if ($code) { exit $code }
+
+# GitHub のリリースへ上げる物（releases.win.json を忘れると更新が見つからない。CursorJump v1.4.3 の事故）
+"作成（Releases\）:"
+foreach ($file in Get-ChildItem -LiteralPath $releases -File | Where-Object { $_.Name -like "*$version*" -or $_.Name -in 'RELEASES', 'releases.win.json', 'assets.win.json', 'CircleSwitch-win-Setup.exe', 'CircleSwitch-win-Portable.zip' }) {
+    '  {0}（{1:N1} MB）' -f $file.Name, ($file.Length / 1MB)
+}
+foreach ($must in 'releases.win.json', 'CircleSwitch-win-Setup.exe') {
+    if (-not (Test-Path -LiteralPath (Join-Path $releases $must))) { throw "できていない: Releases\$must" }
+}
 exit 0

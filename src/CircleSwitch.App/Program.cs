@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using CircleSwitch.Core;
+using Velopack;
 
 namespace CircleSwitch.App;
 
@@ -24,6 +25,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // インストーラー・更新の係がこの exe を特別な引数で呼ぶ。その時はここで処理して終わる（Velopack の決まり。
+        // 引数の読み取りより前に置く。普段の起動では何もしない）。2026-11-26
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => AutoStart.RemoveIfThis())
+            .Run();
+
         Options options;
         try { options = Parse(args); }
         catch (Exception e) when (e is ArgumentException or FormatException or NotSupportedException)
@@ -136,6 +143,12 @@ internal static class Program
             }
 
             tray = new TrayIcon(OpenSettings, status.Open, () => Stop(null));
+
+            // 自動更新。保存先を分けた試験の起動では確認しない（インストール版でもない）
+            Updates.Start(() => keeper.Current, Save, activity.Add, () => Stop(null));
+            // 待ちの続きを画面スレッドで受けるため、画面の処理が回り始めてから呼ぶ
+            if (options.Directory == SettingsKeeper.DefaultDirectory)
+                app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Updates.CheckAtStartup);
             waiting = ThreadPool.RegisterWaitForSingleObject(
                 showSettings, (_, _) => app.Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, executeOnlyOnce: false);
 

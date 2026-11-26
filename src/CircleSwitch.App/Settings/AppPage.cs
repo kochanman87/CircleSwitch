@@ -46,13 +46,20 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
     /// <summary>起動の行の高さ・アイコンの列・名前の列。</summary>
     private const double OpenRowHeight = 52, OpenIconColumn = 34, OpenLabelColumn = 96;
 
+    /// <summary>マウスの2行目（戻る・進む）。見出しが無いので詰める。</summary>
+    private const double SideRowHeight = 44;
+
     /// <summary>起動中アプリの項目をドラッグする時の印（中身は一覧の番号）。</summary>
     private const string RunningFormat = "CircleSwitch.RunningApp";
 
     private static readonly TriggerKey[] Keys = Enum.GetValues<TriggerKey>();
 
-    /// <summary>ホイールの開き方は「使う（ダブルクリック）／使わない」の2択。長押しは廃止。</summary>
-    private static readonly WheelOpen[] Modes = [WheelOpen.DoubleClick, WheelOpen.Off];
+    /// <summary>ホイールの開き方は「使わない／使う（ダブルクリック）」の2択。長押しは廃止。
+    /// 「使わない」を左にして、下の戻る・進むの行とそろえる（2026-11-26 ユーザー指示）。</summary>
+    private static readonly WheelOpen[] Modes = [WheelOpen.Off, WheelOpen.DoubleClick];
+
+    /// <summary>戻る・進むボタンの長押し（2026-11-26）。並びは「使わない／戻る／進む」。</summary>
+    private static readonly SideButton[] Sides = [SideButton.Off, SideButton.Back, SideButton.Forward];
 
     private static readonly BranchSort[] Sorts = [BranchSort.Name, BranchSort.Recent];
     private static readonly BottomAngleMode[] Angles = [BottomAngleMode.Fixed, BottomAngleMode.Auto];
@@ -81,7 +88,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
 
     private ComboBox _trigger = null!;
     private StepField _hold = null!;
-    private SettingsUi.Segments _wheel = null!;
+    private SettingsUi.Segments _wheel = null!, _side = null!;
     private RingDiagram _ring = null!;
     private UniformGrid _list = null!;
     private StepField _topMax = null!, _bottomMax = null!, _ringSize = null!, _centreSize = null!;
@@ -145,6 +152,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(OpenRowHeight) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(OpenRowHeight) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SideRowHeight) });
 
         // 1行目: キーボード「[キー▼] を [− 秒 ＋] 秒長押し」
         AddHeading(grid, 0, SettingsUi.GlyphKeyboard, Strings.KeyboardLabel);
@@ -171,23 +179,45 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         Grid.SetColumnSpan(rule, 3);
         grid.Children.Add(rule);
 
-        // 2行目: マウス「ホイールボタンのダブルクリック [使う｜使わない]」
+        // マウスの2行は、文言の列の幅をそろえて選択肢の左端を合わせる（2026-11-26 ユーザー指示）
+        Grid.SetIsSharedSizeScope(grid, true);
+
+        // 2行目: マウス「ホイールボタンのダブルクリック [使わない｜使う]」
         AddHeading(grid, 2, SettingsUi.GlyphMouse, Strings.MouseLabel);
         _wheel = new SettingsUi.Segments("wheel", index =>
         {
             var mode = Modes[index];
             if (Context.IsLoading() || mode == Context.Current().Wheel) return;
             Context.Apply(s => s with { Wheel = mode });
-        }, Strings.WheelUse, Strings.WheelDontUse);
+        }, Strings.WheelDontUse, Strings.WheelUse);
         AutomationProperties.SetName(_wheel, Strings.WheelDoubleClickLabel);
-        var mouse = Line();
-        mouse.Children.Add(Words(Strings.WheelDoubleClickLabel, 0, 12));
-        mouse.Children.Add(_wheel);
-        PlaceOpening(grid, mouse, 2);
+        PlaceOpening(grid, MouseLine(Strings.WheelDoubleClickLabel, _wheel), 2);
+
+        // 3行目（マウスの続き）: 「戻る・進むボタンの長押し [使わない｜戻る｜進む]」。長押しの時間はキーボードと同じ
+        _side = new SettingsUi.Segments("side", index =>
+        {
+            var side = Sides[index];
+            if (Context.IsLoading() || side == Context.Current().Side) return;
+            Context.Apply(s => s with { Side = side });
+        }, Strings.SideOff, Strings.SideBack, Strings.SideForward);
+        AutomationProperties.SetName(_side, Strings.SideHoldLabel);
+        PlaceOpening(grid, MouseLine(Strings.SideHoldLabel, _side), 3);
 
         var panel = SettingsUi.Panel(grid);
         panel.Padding = new Thickness(14, 4, 14, 4);
         return panel;
+    }
+
+    /// <summary>マウスの1行。文言の列は2行で同じ幅（SharedSizeGroup）なので、選択肢の左端がそろう。</summary>
+    private static Grid MouseLine(string label, UIElement choices)
+    {
+        var line = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "MouseLabel" });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.Children.Add(Words(label, 0, 12));
+        Grid.SetColumn(choices, 1);
+        line.Children.Add(choices);
+        return line;
     }
 
     private static StackPanel Line() => new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -425,6 +455,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         _trigger.SelectedIndex = Array.IndexOf(Keys, settings.Trigger);
         _hold.Load(settings);
         _wheel.Choose(Array.IndexOf(Modes, settings.Wheel));
+        _side.Choose(Array.IndexOf(Sides, settings.Side));
         _topMax.Load(settings);
         _bottomMax.Load(settings);
         _ringSize.Load(settings);

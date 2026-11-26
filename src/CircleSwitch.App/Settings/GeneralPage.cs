@@ -18,7 +18,7 @@ internal sealed class GeneralPage(SettingsContext context) : SettingsPage(contex
     private static readonly UiLanguage[] Languages = [UiLanguage.Auto, UiLanguage.Japanese, UiLanguage.English];
     private static readonly UiTheme[] Themes = [UiTheme.Dark, UiTheme.Light, UiTheme.System];
 
-    private CheckBox _autoStart = null!, _fullscreen = null!;
+    private CheckBox _autoStart = null!, _fullscreen = null!, _checkUpdates = null!;
     private ComboBox _language = null!;
     private SettingsUi.Segments _theme = null!;
     private StackPanel _list = null!;
@@ -65,11 +65,21 @@ internal sealed class GeneralPage(SettingsContext context) : SettingsPage(contex
             Context.Apply(s => s with { Language = language });
         }, Strings.LanguageAuto, Strings.LanguageJapanese, Strings.LanguageEnglish);
 
+        // 更新（2026-11-26）: 起動時に確認するか、と、今の版＋「今すぐ確認」
+        _checkUpdates = SettingsUi.Toggle("checkUpdates", on =>
+        {
+            if (Context.IsLoading() || on == Context.Current().CheckUpdates) return;
+            Context.Apply(s => s with { CheckUpdates = on });
+        });
+        var checkNow = SettingsUi.Button(Strings.UpdateCheckNow, "checkNow", () => Updates.CheckNow(Window.GetWindow(_checkUpdates)));
+
         page.Children.Add(SettingsUi.CardRows(
             (Strings.AutoStartLabel, _autoStart),
             (Strings.NoFullscreen, _fullscreen),
             (Strings.ThemeLabel, _theme),
-            (Strings.LanguageLabel, _language)));
+            (Strings.LanguageLabel, _language),
+            (Strings.UpdateAutoLabel, _checkUpdates),
+            (Strings.UpdateVersionLabel(Updates.Version), checkNow)));
 
         // 除外するアプリ（前面にある間は円を出さない）。各行に ×、最後に「＋ 追加」
         page.Children.Add(SettingsUi.Group(Strings.ExcludedLabel));
@@ -94,6 +104,7 @@ internal sealed class GeneralPage(SettingsContext context) : SettingsPage(contex
     {
         _autoStart.IsChecked = AutoStart.IsEnabled(); // 読むだけ
         _fullscreen.IsChecked = settings.DisableInFullscreen;
+        _checkUpdates.IsChecked = settings.CheckUpdates;
         _language.SelectedIndex = Array.IndexOf(Languages, settings.Language);
         _theme.Choose(Array.IndexOf(Themes, settings.Theme));
         if (ReferenceEquals(_items, settings.Excluded)) return; // 変わっていなければ作り直さない（フォーカスを失わない）

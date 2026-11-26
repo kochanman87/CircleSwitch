@@ -25,7 +25,8 @@ public static class AppIdentity
     }
 }
 
-public enum TriggerKey { Shift, LeftShift, RightShift, Ctrl, LeftCtrl, RightCtrl }
+/// <summary>Alt 系は 2026-11-26 ユーザー指示で追加（後ろに足す。保存は名前なので順は影響しない）。</summary>
+public enum TriggerKey { Shift, LeftShift, RightShift, Ctrl, LeftCtrl, RightCtrl, Alt, LeftAlt, RightAlt }
 
 public enum UiLanguage { Auto, Japanese, English }
 
@@ -67,6 +68,15 @@ public sealed record AppSettings
     /// Windows のダブルクリック時間の方が短ければ、そちらが効く。
     /// </summary>
     public int WheelDoubleClickMilliseconds { get; init; } = Tuning.WheelDoubleClickMilliseconds;
+
+    /// <summary>マウスの戻る・進むボタンの長押しで開く（2026-11-26）。初期値は使わない。既定値ありの追加なので版は上げない。</summary>
+    public SideButton Side { get; init; } = SideButton.Off;
+
+    /// <summary>起動時に新しい版を確認する（2026-11-26 ユーザー指示。CursorJump と同じく初期値は確認する）。インストール版でだけ効く。</summary>
+    public bool CheckUpdates { get; init; } = true;
+
+    /// <summary>更新の知らせで「この版を飛ばす」を選んだ版。起動時の確認ではこの版を知らせない（手動の確認では出す）。</summary>
+    public string SkippedVersion { get; init; } = "";
 
     /// <summary>100 が標準の大きさ（Tuning.RingScalePercent を掛ける前の、利用者に見せる値）。</summary>
     public int RingPercent { get; init; } = 100;
@@ -119,6 +129,8 @@ public sealed record AppSettings
             Trigger = Enum.IsDefined(Trigger) ? Trigger : TriggerKey.Shift,
             // 長押し（Hold）は 2026-11-23 に廃止。保存済みの Hold と不明な値は「使わない」として読む
             Wheel = Wheel == WheelOpen.DoubleClick ? WheelOpen.DoubleClick : WheelOpen.Off,
+            Side = Enum.IsDefined(Side) ? Side : SideButton.Off,
+            SkippedVersion = SkippedVersion ?? "",
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Auto,
             Theme = Enum.IsDefined(Theme) ? Theme : UiTheme.Dark,
             Sort = Enum.IsDefined(Sort) ? Sort : Tuning.DefaultBranchSort,

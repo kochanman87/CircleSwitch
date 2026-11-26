@@ -244,7 +244,7 @@ internal sealed class SwitcherController : IDisposable
     {
         if (signal.Note is { } note)
         {
-            _log(Strings.Wheel(note));
+            _log(Strings.Wheel(note, signal.Button));
             return;
         }
         try

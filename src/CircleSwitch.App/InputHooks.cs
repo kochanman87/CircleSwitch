@@ -8,8 +8,9 @@ using CircleSwitch.Core;
 
 namespace CircleSwitch.App;
 
-/// <param name="Note">ホイールボタンの扱いの記録（合図ではない）。</param>
-internal readonly record struct InputSignal(HoldSignal Kind, ScreenPoint Point, WheelNote? Note = null);
+/// <param name="Note">ホイールボタン・戻る・進むの扱いの記録（合図ではない）。</param>
+/// <param name="Button">Note の対象（仮想キー）。</param>
+internal readonly record struct InputSignal(HoldSignal Kind, ScreenPoint Point, WheelNote? Note = null, int Button = 0);
 
 /// <summary>
 /// 入力の観測。CursorJump の KeyboardHookService の作法（フック内は判定だけ・重い処理は画面側へ投函）を流用し、専用スレッドに分けた。
@@ -20,6 +21,8 @@ internal readonly record struct InputSignal(HoldSignal Kind, ScreenPoint Point, 
 ///   2. ダブルクリックか分かるまで預かったホイールボタンと、その対の離し（WheelButton。違えば作り直して返す）。
 ///      （ホイールの長押しで開く方式は 2026-11-23 に廃止）
 ///      ダブルクリックで開いた円の中央・外のホイールクリック（取消）も含む
+///   3. 長押しか分かるまで預かった戻る・進むボタン（設定したどちらか1つ）と、その対の離し（2026-11-26 ユーザー指示。
+///      同じ WheelButton の長押し。短押し・動いた・他の入力では作り直して返す）
 ///   他は必ず CallNextHookEx の値を返す。例外が起きた時も必ず通す。
 /// - フック内で画面・ファイル・他プロセスに触れない。遅いと Windows に無言で外される（上限1秒）。
 ///   例外は、ホイールボタンを預かる前に1回だけ読む窓の情報（相手の応答を待たない読取りだけ。COM は使わない）。
@@ -34,8 +37,11 @@ internal sealed class InputHooks : IDisposable
     private readonly Native.HookProc _mouseProc;
     private HoldDetector _detector;
     private HoldDetector? _nextDetector;
-    private (TriggerKey Key, int Milliseconds) _applied;
+    private (TriggerKey Key, int Milliseconds, SideButton Side) _applied;
     private readonly WheelButton _wheel;
+
+    /// <summary>戻る（XBUTTON1）・進む（XBUTTON2）。設定で選んだ方だけ預かる（SideButtons.ModeFor）。</summary>
+    private readonly WheelButton _back, _forward;
     private readonly Func<AppSettings> _settings;
     private readonly Thread _thread;
     private readonly RightButtonGate _right = new();
@@ -69,11 +75,13 @@ internal sealed class InputHooks : IDisposable
         _onError = onError;
         _keyboardProc = OnKeyboard;
         _mouseProc = OnMouse;
-        _wheel = new WheelButton(Native.VK_MBUTTON, Tuning.WheelHoldMovePixels, Tuning.ReleaseUnseenMilliseconds, Return, Note);
+        _wheel = Button(Native.VK_MBUTTON);
+        _back = Button(SideButtons.BackKey);
+        _forward = Button(SideButtons.ForwardKey);
         var start = settings();
         TriggerKeys = KeysOf(start.Trigger);
-        _applied = (start.Trigger, start.HoldMilliseconds);
-        _detector = CreateDetector(TriggerKeys, start.HoldMilliseconds);
+        _applied = (start.Trigger, start.HoldMilliseconds, start.Side);
+        _detector = CreateDetector(TriggerKeys, start.HoldMilliseconds, start.Side);
         _thread = new Thread(Run) { IsBackground = true, Name = "InputHooks", Priority = ThreadPriority.Highest };
     }
 
@@ -84,6 +92,9 @@ internal sealed class InputHooks : IDisposable
         TriggerKey.Ctrl => [Native.VK_LCONTROL, Native.VK_RCONTROL],
         TriggerKey.LeftCtrl => [Native.VK_LCONTROL],
         TriggerKey.RightCtrl => [Native.VK_RCONTROL],
+        TriggerKey.Alt => [Native.VK_LMENU, Native.VK_RMENU],
+        TriggerKey.LeftAlt => [Native.VK_LMENU],
+        TriggerKey.RightAlt => [Native.VK_RMENU],
         _ => [Native.VK_LSHIFT, Native.VK_RSHIFT],
     };
 
@@ -94,13 +105,13 @@ internal sealed class InputHooks : IDisposable
     internal void Reload()
     {
         var now = _settings();
-        if (_applied == (now.Trigger, now.HoldMilliseconds)) return;
-        _applied = (now.Trigger, now.HoldMilliseconds);
+        if (_applied == (now.Trigger, now.HoldMilliseconds, now.Side)) return;
+        _applied = (now.Trigger, now.HoldMilliseconds, now.Side);
         var keys = KeysOf(now.Trigger);
         TriggerKeys = keys;
         _loop?.BeginInvoke(() =>
         {
-            _nextDetector = CreateDetector(keys, now.HoldMilliseconds);
+            _nextDetector = CreateDetector(keys, now.HoldMilliseconds, now.Side);
             UseNextDetector();
         });
     }
@@ -108,15 +119,15 @@ internal sealed class InputHooks : IDisposable
     /// <summary>長押しの最中・表示中には差し替えない（離した合図を失い、円が残る）。</summary>
     private void UseNextDetector()
     {
-        if (_nextDetector is not { } next || _detector.IsActive || _wheel.NeedsClock) return;
+        if (_nextDetector is not { } next || _detector.IsActive || NeedsButtonClock) return;
         _detector = next;
         _nextDetector = null;
     }
 
-    private HoldDetector CreateDetector(int[] keys, int milliseconds) =>
+    private HoldDetector CreateDetector(int[] keys, int milliseconds, SideButton side) =>
         new(new HoldOptions(
-                // 長押しで開くのはキーだけ（ホイールの長押しは 2026-11-23 に廃止）
-                new HashSet<int>(keys),
+                // 長押しで開くのはキーと、設定した戻る・進むボタン（ホイールの長押しは 2026-11-23 に廃止）
+                SideButtons.Triggers(keys, side),
                 milliseconds,
                 Watched,
                 // CapsLock、かな、漢字、IMEオン/オフ、英数・ひらがな・半角/全角、文字の直接入力
@@ -126,7 +137,13 @@ internal sealed class InputHooks : IDisposable
             () => ShowGuard.MayShow(_settings()));
 
     // 預かった押下は Windows の押下状態に出ない
-    private bool IsHeld(int key) => Native.IsKeyDown(key) || (key == Native.VK_MBUTTON && _wheel.IsPressed);
+    private bool IsHeld(int key) => Native.IsKeyDown(key)
+        || (key == Native.VK_MBUTTON && _wheel.IsPressed)
+        || (key == SideButtons.BackKey && _back.IsPressed)
+        || (key == SideButtons.ForwardKey && _forward.IsPressed);
+
+    private WheelButton Button(int key) =>
+        new(key, Tuning.WheelHoldMovePixels, Tuning.ReleaseUnseenMilliseconds, step => Return(key, step), note => Note(key, note));
 
     internal void Start()
     {
@@ -180,8 +197,12 @@ internal sealed class InputHooks : IDisposable
         {
             // 送る予約は終了で捨てられるので、直接送る
             var left = _wheel.Stop();
+            var back = _back.Stop();
+            var forward = _forward.Stop();
             Unhook();
-            WheelButtonSender.Send(left.SendDown, left.SendUp, left.At);
+            WheelButtonSender.Send(Native.VK_MBUTTON, left.SendDown, left.SendUp, left.At);
+            WheelButtonSender.Send(SideButtons.BackKey, back.SendDown, back.SendUp, back.At);
+            WheelButtonSender.Send(SideButtons.ForwardKey, forward.SendDown, forward.SendUp, forward.At);
             _ready.Set();
         }
     }
@@ -197,9 +218,17 @@ internal sealed class InputHooks : IDisposable
     {
         try
         {
-            var signal = _wheel.Tick(_detector, Environment.TickCount64, InputReach.CanSeeRelease);
+            long now = Environment.TickCount64;
+            // 判定器の時計はホイールの側が回す（HoldDetector.Tick）。戻る・進むは預かっている間だけ、その後で合わせる
+            var signals = new[]
+            {
+                _wheel.Tick(_detector, now, InputReach.CanSeeRelease),
+                _back.NeedsClock ? _back.Tick(_detector, now, InputReach.CanSeeRelease) : HoldSignal.None,
+                _forward.NeedsClock ? _forward.Tick(_detector, now, InputReach.CanSeeRelease) : HoldSignal.None,
+            };
             if (!NeedsClock) _timer!.Stop();
-            if (signal != HoldSignal.None) Report(signal, Native.CursorPosition());
+            foreach (var signal in signals)
+                if (signal != HoldSignal.None) Report(signal, Native.CursorPosition());
         }
         catch (Exception ex) { Fail(ex); }
     }
@@ -223,7 +252,7 @@ internal sealed class InputHooks : IDisposable
                 else if (message is Native.WM_KEYUP or Native.WM_SYSKEYUP)
                     signal = _detector.KeyUp(key, synthetic);
 
-                if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) _wheel.Interrupt(_detector, WheelNote.OtherInput);
+                if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) InterruptButtons(null, WheelNote.OtherInput);
                 SyncClock();
                 if (signal != HoldSignal.None) Report(signal, Native.CursorPosition());
             }
@@ -253,13 +282,34 @@ internal sealed class InputHooks : IDisposable
                     if (result.Swallow) return new IntPtr(1);
                 }
             }
-            else if (code >= 0 && _wheel.IsUndecided)
+            else if (code >= 0 && (message is Native.WM_XBUTTONDOWN or Native.WM_XBUTTONUP
+                || (message == Native.WM_MOUSEMOVE && (_back.IsUndecided || _forward.IsUndecided))))
             {
-                if (message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_XBUTTONDOWN)
-                    _wheel.Interrupt(_detector, WheelNote.OtherInput);
-                else if (message is Native.WM_MOUSEWHEEL or Native.WM_MOUSEHWHEEL)
-                    _wheel.Interrupt(_detector, WheelNote.Scrolled);
+                var data = Marshal.PtrToStructure<Native.MSLLHOOKSTRUCT>(lParam);
+                if (data.ExtraInfo == WheelButtonSender.Mark) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+
+                var point = new ScreenPoint(data.Point.X, data.Point.Y);
+                if (message == Native.WM_MOUSEMOVE)
+                {
+                    _back.Move(_detector, point);
+                    _forward.Move(_detector, point);
+                }
+                else
+                {
+                    // どちらのボタンかは mouseData の上位語（1=戻る、2=進む。公式仕様）
+                    int key = (data.MouseData >> 16) == 2 ? SideButtons.ForwardKey : SideButtons.BackKey;
+                    var side = key == SideButtons.ForwardKey ? _forward : _back;
+                    if (message == Native.WM_XBUTTONDOWN) InterruptButtons(side, WheelNote.OtherInput);
+                    var result = message == Native.WM_XBUTTONDOWN ? PressSide(side, key, point) : side.Up(_detector, Environment.TickCount64);
+                    Report(result.Signal, point);
+                    SyncClock();
+                    if (result.Swallow) return new IntPtr(1);
+                }
             }
+            if (code >= 0 && message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN)
+                InterruptButtons(message == Native.WM_MBUTTONDOWN ? _wheel : null, WheelNote.OtherInput);
+            else if (code >= 0 && message is Native.WM_MOUSEWHEEL or Native.WM_MOUSEHWHEEL)
+                InterruptButtons(null, WheelNote.Scrolled);
             // 右ボタン。離しは、円が消えた後でも対になる分を止める
             if (code >= 0 && message == Native.WM_RBUTTONDOWN && _right.Down(_detector.IsShowing))
             {
@@ -313,7 +363,35 @@ internal sealed class InputHooks : IDisposable
             : null;
     }
 
-    private bool NeedsClock => _detector.IsActive || _wheel.NeedsClock;
+    /// <summary>
+    /// 預かっている途中のボタン（except 以外）に「他の入力が来た」と知らせ、預かった分を返させる。
+    /// 押した物自身は除く。ホイールの押下はホイールの側が自分で判断する（PressWheel）。
+    /// </summary>
+    private void InterruptButtons(WheelButton? except, WheelNote reason)
+    {
+        foreach (var button in new[] { _wheel, _back, _forward })
+            if (!ReferenceEquals(button, except) && button.IsUndecided) button.Interrupt(_detector, reason);
+    }
+
+    /// <summary>戻る・進むの押下。設定したボタンだけ長押しの候補として預かる（他は素通し）。</summary>
+    private WheelResult PressSide(WheelButton side, int key, ScreenPoint point)
+    {
+        UseNextDetector();
+        var settings = _settings();
+        var mode = SideButtons.ModeFor(settings.Side, key);
+        // 設定していないボタンと、ダブルクリックで開いた円の表示中は、今までどおり何も預からない（止める例外を広げない）
+        if (mode == WheelOpen.Off || _detector.IsLatched) return default;
+        return side.Down(_detector, point, Environment.TickCount64, mode, 0, Blocked, _menu?.TakesClick(point) == true);
+
+        WheelNote? Blocked() =>
+            !InputReach.CanSendTo(point.X, point.Y) ? WheelNote.CannotReach
+            : !ShowGuard.MayShow(settings, readStoreId: false) ? WheelNote.Suppressed
+            : null;
+    }
+
+    private bool NeedsButtonClock => _wheel.NeedsClock || _back.NeedsClock || _forward.NeedsClock;
+
+    private bool NeedsClock => _detector.IsActive || NeedsButtonClock;
 
     private void SyncClock()
     {
@@ -321,14 +399,14 @@ internal sealed class InputHooks : IDisposable
         if (_timer!.IsEnabled != needed) _timer.IsEnabled = needed;
     }
 
-    private void Note(WheelNote note) =>
-        _ui.BeginInvoke(() => _onSignal(new InputSignal(HoldSignal.None, default, note)));
+    private void Note(int button, WheelNote note) =>
+        _ui.BeginInvoke(() => _onSignal(new InputSignal(HoldSignal.None, default, note, button)));
 
     /// <summary>送るのはフックを抜けてから（中で送ると、フックが入れ子で呼ばれる）。</summary>
-    private void Return(WheelStep step)
+    private void Return(int button, WheelStep step)
     {
         if (!step.SendDown && !step.SendUp) return;
-        _loop?.BeginInvoke(DispatcherPriority.Send, () => WheelButtonSender.Send(step.SendDown, step.SendUp, step.At));
+        _loop?.BeginInvoke(DispatcherPriority.Send, () => WheelButtonSender.Send(button, step.SendDown, step.SendUp, step.At));
     }
 
     private HoldSignal OnWheel(int message, Native.MSLLHOOKSTRUCT data, ScreenPoint point, MenuShape? menu)

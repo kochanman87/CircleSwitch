@@ -108,6 +108,21 @@ internal static class Strings
     internal static string MinimizeFailed(string app) => T(
         $"最小化できない: {app}（Windows が許可しなかった）",
         $"Can't minimize: {app} (Windows didn't allow it)");
+    /// <summary>扱いの記録。戻る・進むボタンの物は頭の「ホイール」をそのボタンの名前にする。</summary>
+    internal static string Wheel(WheelNote note, int button)
+    {
+        string text = Wheel(note);
+        string name = button switch
+        {
+            SideButtons.BackKey => T("戻るボタン", "Back button"),
+            SideButtons.ForwardKey => T("進むボタン", "Forward button"),
+            _ => "",
+        };
+        if (name == "") return text;
+        int colon = text.IndexOf(':');
+        return name + text[colon..];
+    }
+
     internal static string Wheel(WheelNote note) => note switch
     {
         WheelNote.Opened => T("ホイール: 開いた", "Wheel: opened"),
@@ -173,6 +188,10 @@ internal static class Strings
     internal static string HoldAfter => T("秒長押し", "s");
     internal static string WheelDoubleClickLabel => T("ホイールボタンのダブルクリック", "Wheel button double-click");
     internal static string WheelUse => T("使う", "Use");
+    internal static string SideHoldLabel => T("戻る・進むボタンの長押し", "Hold the Back / Forward button");
+    internal static string SideOff => T("使わない", "Don't use");
+    internal static string SideBack => T("戻る", "Back");
+    internal static string SideForward => T("進む", "Forward");
     internal static string WheelDontUse => T("使わない", "Don't use");
     internal static string HoldMore => T("増やす", "Increase");
     internal static string HoldLess => T("減らす", "Decrease");
@@ -192,7 +211,12 @@ internal static class Strings
 
     // ヘルプ（2026-11-25 ユーザー承認: 文章の箇条書きをやめてアニメーションと4つのタイル）
     /// <summary>キーキャップの文字。左右の指定は名前だけにする（「左 Shift」も「Shift」）。</summary>
-    internal static string KeyCap(TriggerKey key) => key is TriggerKey.Ctrl or TriggerKey.LeftCtrl or TriggerKey.RightCtrl ? "Ctrl" : "Shift";
+    internal static string KeyCap(TriggerKey key) => key switch
+    {
+        TriggerKey.Ctrl or TriggerKey.LeftCtrl or TriggerKey.RightCtrl => "Ctrl",
+        TriggerKey.Alt or TriggerKey.LeftAlt or TriggerKey.RightAlt => "Alt",
+        _ => "Shift",
+    };
     internal static string HelpStepHold(string key) => T($"{key} を長押し", $"Hold {key}");
     internal static string HelpStepAim => T("アプリに合わせる", "Point at an app");
     internal static string HelpStepRelease => T("離すと切り替わる", "Release to switch");
@@ -224,6 +248,9 @@ internal static class Strings
         TriggerKey.Ctrl => T("Ctrl（左右どちらでも）", "Ctrl (either side)"),
         TriggerKey.LeftCtrl => T("左 Ctrl", "Left Ctrl"),
         TriggerKey.RightCtrl => T("右 Ctrl", "Right Ctrl"),
+        TriggerKey.Alt => T("Alt（左右どちらでも）", "Alt (either side)"),
+        TriggerKey.LeftAlt => T("左 Alt", "Left Alt"),
+        TriggerKey.RightAlt => T("右 Alt", "Right Alt"),
         _ => T("Shift（左右どちらでも）", "Shift (either side)"),
     };
     internal static string NoFullscreen => T("全画面のアプリでは出さない", "Hide over full-screen apps");
@@ -251,6 +278,29 @@ internal static class Strings
     internal static string LanguageJapanese => "日本語";
     internal static string LanguageEnglish => "English";
     internal static string AutoStartLabel => T("Windows の起動時に開始", "Start with Windows");
+
+    // 自動更新（2026-11-26）
+    internal static string UpdateAutoLabel => T("起動時に新しい版を確認する", "Check for a new version at startup");
+    internal static string UpdateVersionLabel(string version) => T($"今の版 {version}", $"Version {version}");
+    internal static string UpdateCheckNow => T("今すぐ確認", "Check now");
+    internal static string UpdateTitle => T("新しい版があります", "A new version is available");
+    internal static string UpdateVersions(string current, string next) => T($"今の版 {current} → 新しい版 {next}", $"Current {current} → New {next}");
+    internal static string UpdateNotes => T("変更点", "What's new");
+    internal static string UpdateNow => T("更新して再起動", "Update and restart");
+    internal static string UpdateLater => T("後で", "Later");
+    internal static string UpdateSkip => T("この版を飛ばす", "Skip this version");
+    internal static string UpdateDownloading(int percent) => T($"ダウンロード中… {percent}%", $"Downloading… {percent}%");
+    internal static string UpdateDownloadFailed => T("ダウンロードできませんでした。もう一度試すか、後で更新してください。", "The download failed. Try again, or update later.");
+    internal static string UpdateLatest(string version) => T($"最新の版です（{version}）", $"You have the latest version ({version})");
+    internal static string UpdateFound(string version) => T($"新しい版があります: {version}", $"New version available: {version}");
+    internal static string UpdateNotInstalled => T(
+        "更新の確認は、インストーラーで入れた版でだけ使えます（今は試用の exe で動いています）。",
+        "Updates work only in the installed version (this is running from a trial exe).");
+    internal static string UpdateCheckFailed => T(
+        "新しい版を確認できませんでした。ネットにつながっているか確かめて、後でもう一度試してください。",
+        "Couldn't check for a new version. Check your connection and try again later.");
+    internal static string UpdateApplyFailed => T("更新を始められませんでした。", "Couldn't start the update.");
+    internal static string UpdateFailedLog(string kind) => T($"更新の確認・取得に失敗: {kind}", $"Update check or download failed: {kind}");
     internal static string CancelButton => T("キャンセル", "Cancel");
     internal static string DuplicateApp(string app) => T($"{app} は2つの枠に入れられません", $"{app} can't be in two slots");
     internal static string AutoStartFailed => T(

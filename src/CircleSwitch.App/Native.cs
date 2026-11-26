@@ -10,7 +10,7 @@ internal static class Native
 {
     internal const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
     internal const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
-    internal const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MBUTTONDOWN = 0x207, WM_MBUTTONUP = 0x208, WM_XBUTTONDOWN = 0x20B;
+    internal const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MBUTTONDOWN = 0x207, WM_MBUTTONUP = 0x208, WM_XBUTTONDOWN = 0x20B, WM_XBUTTONUP = 0x20C;
     internal const int WM_MOUSEWHEEL = 0x20A, WM_MOUSEHWHEEL = 0x20E;
     internal const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
     internal const int WM_SYSCOMMAND = 0x112, SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_RESTORE = 0xF120;
@@ -140,6 +140,24 @@ internal static class Native
         if (DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int)) != 0) return;
         // 表示中に切り替えた時、枠をすぐ描き直させる（位置・大きさ・前後は変えない）
         _ = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WTA_OPTIONS { public uint Flags, Mask; }
+
+    [DllImport("uxtheme.dll")] private static extern int SetWindowThemeAttribute(IntPtr hwnd, int attribute, ref WTA_OPTIONS options, int size);
+
+    /// <summary>
+    /// タイトルバーに窓の題名を描かない（2026-11-26 ユーザー指示。設定画面）。題名そのものは残すので、
+    /// タスクバー・Alt+Tab・読み上げには名前が出る。アイコンは描く。失敗しても何もしない（題名が見えるだけ）。
+    /// </summary>
+    internal static void HideCaptionText(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        const int WTA_NONCLIENT = 1;
+        const uint WTNCA_NODRAWCAPTION = 0x1;
+        var options = new WTA_OPTIONS { Flags = WTNCA_NODRAWCAPTION, Mask = WTNCA_NODRAWCAPTION };
+        _ = SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, ref options, Marshal.SizeOf<WTA_OPTIONS>());
     }
 
     internal static bool IsKeyDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
