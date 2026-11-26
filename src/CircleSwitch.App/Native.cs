@@ -149,14 +149,16 @@ internal static class Native
 
     /// <summary>
     /// タイトルバーに窓の題名を描かない（2026-11-26 ユーザー指示。設定画面）。題名そのものは残すので、
-    /// タスクバー・Alt+Tab・読み上げには名前が出る。アイコンは描く。失敗しても何もしない（題名が見えるだけ）。
+    /// タスクバー・Alt+Tab・読み上げには名前が出る。左上のアイコンも描かない（2026-11-26 ユーザー指示。
+    /// 描かないだけなので、タスクバー・Alt+Tab のアイコンは残る）。失敗しても何もしない（題名とアイコンが見えるだけ）。
     /// </summary>
-    internal static void HideCaptionText(IntPtr hwnd)
+    internal static void HideCaption(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return;
         const int WTA_NONCLIENT = 1;
-        const uint WTNCA_NODRAWCAPTION = 0x1;
-        var options = new WTA_OPTIONS { Flags = WTNCA_NODRAWCAPTION, Mask = WTNCA_NODRAWCAPTION };
+        const uint WTNCA_NODRAWCAPTION = 0x1, WTNCA_NODRAWICON = 0x2;
+        const uint flags = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
+        var options = new WTA_OPTIONS { Flags = flags, Mask = flags };
         _ = SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, ref options, Marshal.SizeOf<WTA_OPTIONS>());
     }
 

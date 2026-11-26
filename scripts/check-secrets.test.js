@@ -17,7 +17,7 @@ const NOREPLY = '1+tester@' + 'users.noreply.github.com';
 
 let count = 0;
 let failed = 0;
-function attempt(label, expectOk, { name = 'a.md', body = 'ok\n', message = 'test', email = NOREPLY, local } = {}) {
+function attempt(label, expectOk, { name = 'a.md', body = 'ok\n', message = 'test', email = NOREPLY, local, allowed } = {}) {
   const repo = path.join(run, String(++count));
   fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
   const git = (...a) => spawnSync('git', a, {
@@ -34,6 +34,10 @@ function attempt(label, expectOk, { name = 'a.md', body = 'ok\n', message = 'tes
   if (local) {
     fs.mkdirSync(path.join(repo, '.secrets'));
     fs.writeFileSync(path.join(repo, '.secrets', 'forbidden.txt'), local);
+  }
+  if (allowed) {
+    fs.mkdirSync(path.join(repo, 'scripts'));
+    fs.writeFileSync(path.join(repo, 'scripts', 'allowed-binaries.txt'), allowed);
   }
   fs.writeFileSync(path.join(repo, name), body);
   fs.writeFileSync(path.join(repo, 'message.txt'), message);
@@ -60,6 +64,11 @@ attempt('トークン', false, { body: 'ghp' + '_' + 'a'.repeat(36) });
 attempt('秘密値の代入', false, { body: 'api' + 'Key = "' + 'a'.repeat(24) + '"' });
 attempt('登録した禁止語（日本語・大小文字）', false, { body: '前 ダミー語Abc 後', local: 'ダミー語abc\n' });
 attempt('バイナリ', false, { name: 'icon.ico', body: Buffer.from([0, 1, 2]) });
+const icon = Buffer.from([0, 1, 2]);
+const iconHash = require('node:crypto').createHash('sha256').update(icon).digest('hex');
+attempt('許可したバイナリ', true, { name: 'icon.ico', body: icon, allowed: `# 許可\n${iconHash.toUpperCase()}  icon.ico\n` });
+attempt('許可と中身が違うバイナリ', false, { name: 'icon.ico', body: Buffer.from([0, 1, 3]), allowed: `${iconHash} icon.ico\n` });
+attempt('許可と場所が違うバイナリ', false, { name: 'other.ico', body: icon, allowed: `${iconHash} icon.ico\n` });
 attempt('設計資料（他社アイコン）', false, { name: 'docs/design/local/x.md' });
 attempt('コミット文の個人メール', false, { message: 'person@' + 'example.org' });
 attempt('author が noreply でない', false, { email: 'person@' + 'example.org' });

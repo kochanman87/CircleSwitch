@@ -75,7 +75,7 @@ internal sealed class SettingsWindow : Window
         SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(this).Handle;
-            Native.HideCaptionText(handle);
+            Native.HideCaption(handle);
             Native.SetDarkTitleBar(handle, SettingsUi.IsDark);
         };
         // Esc で閉じる。開いた一覧・絵の中のドラッグなど、部品が先に使った Esc では閉じない

@@ -7,6 +7,7 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -35,6 +36,18 @@ function localTerms(root) {
   return terms.map((t) => t.trim().toLowerCase()).filter(Boolean);
 }
 
+// 中身を確かめて同梱を許可したバイナリ（2026-11-26 ユーザー承認の仕組み）。
+// 1行に「SHA-256 パス」。パスと中身の両方が一致した物だけ通す（中身が1バイトでも変われば再び止まる）。
+// 足す時は、画像に文字の埋め込み・ユーザー名・パスが無いことを確かめてから、ユーザーの承認を得て書く。
+function allowedBinaries(root) {
+  const file = path.join(root, 'scripts', 'allowed-binaries.txt');
+  if (!fs.existsSync(file)) return new Set();
+  return new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/)
+    .map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+    .map((l) => l.split(/\s+/)).filter((p) => p.length === 2)
+    .map(([hash, name]) => `${hash.toLowerCase()} ${name}`));
+}
+
 function findProblems(text, terms) {
   const found = [];
   const lower = text.toLowerCase();
@@ -45,7 +58,7 @@ function findProblems(text, terms) {
   return found;
 }
 
-function checkCommit(terms) {
+function checkCommit(terms, allowed) {
   const errors = [];
   for (const kind of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) {
     const ident = git('var', kind).toString();
@@ -59,8 +72,12 @@ function checkCommit(terms) {
     if (findProblems(name, terms).length) { errors.push('ファイル名に禁止された情報'); continue; }
     if (FORBIDDEN_FILE.test(name)) { errors.push(`${name}: コミット禁止の場所`); continue; }
     const body = git('show', `:${name}`);
-    // アイコン等のバイナリと UTF-16 は中身を検査できないので通さない
-    if (body.includes(0)) { errors.push(`${name}: バイナリ（同梱の可否を確認してから許可する）`); continue; }
+    // アイコン等のバイナリと UTF-16 は中身を検査できないので、許可した物（パスと SHA-256 が一致）以外は通さない
+    if (body.includes(0)) {
+      const hash = crypto.createHash('sha256').update(body).digest('hex');
+      if (!allowed.has(`${hash} ${name}`)) errors.push(`${name}: バイナリ（同梱の可否を確認してから scripts/allowed-binaries.txt で許可する）`);
+      continue;
+    }
     for (const p of findProblems(body.toString('utf8'), terms)) errors.push(`${name}: ${p}`);
   }
   return errors;
@@ -72,9 +89,10 @@ function checkMessage(file, terms) {
 }
 
 function main([mode, file]) {
-  const terms = localTerms(git('rev-parse', '--show-toplevel').toString().trim());
+  const root = git('rev-parse', '--show-toplevel').toString().trim();
+  const terms = localTerms(root);
   let errors;
-  if (mode === 'commit') errors = checkCommit(terms);
+  if (mode === 'commit') errors = checkCommit(terms, allowedBinaries(root));
   else if (mode === 'message' && file) errors = checkMessage(file, terms);
   else throw new Error('使い方: check-secrets.js commit | message <file>');
   for (const e of errors) console.error(`commit 停止: ${e}`);

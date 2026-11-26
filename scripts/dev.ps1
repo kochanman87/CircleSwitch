@@ -182,6 +182,7 @@ New-Item -ItemType Directory -Force -Path $releases | Out-Null
 $code = (Start-Isolated $dotnetExe @('tool', 'run', 'vpk', '--',
     'pack', '--packId', 'CircleSwitch', '--packVersion', $version, '--packDir', $app,
     '--mainExe', 'CircleSwitch.App.exe', '--packTitle', 'CircleSwitch',
+    '--icon', (Join-Path $root 'src\CircleSwitch.App\Assets\CircleSwitch.ico'),
     '--releaseNotes', $notes, '--outputDir', $releases)).Code
 if ($code) { exit $code }
 

@@ -1,0 +1,6 @@
+# コミット前の検査（check-secrets.js）が通すバイナリ。1行に「SHA-256 パス」。
+# 足す前に、文字の埋め込み・ユーザー名・パスが無いことを確かめ、ユーザーの承認を得る。
+# アイコンを作り直したら（scripts/make-icon.ps1）ハッシュが変わるので、ここも書き換える。
+# 2026-11-26 ユーザー承認: アプリのアイコン K7（中身は画像のチャンク IHDR/sRGB/gAMA/pHYs/IDAT/IEND だけと確認）
+d870edb8287aa5cfdbdf59ed2cc7a5e8e1c85703967d5a3429090d89a372a9da  docs/images/icon.png
+2fa8d8df51380d622368bab1cb786599980d2498295a8e3d60831b3709ad6c52  src/CircleSwitch.App/Assets/CircleSwitch.ico
