@@ -119,4 +119,8 @@ public static class Tuning
 
     // 2026-11-23 設定画面の作り直し: 動作の記録を残す行数。12行では数分前の「開かない」まで遡れなかった。
     public const int KeptLogLines = 300;
+
+    // 2026-11-26 保存の置き換えが一時的に断られた時のやり直し（JsonStore.ReplaceWithRetry）。
+    // 実測では 20ms 後の1回目で7回とも成功。余裕を見て3回まで（最悪 60ms 画面スレッドが待つ。断られた時だけ）。
+    public const int SaveRetryCount = 3, SaveRetryDelayMilliseconds = 20;
 }

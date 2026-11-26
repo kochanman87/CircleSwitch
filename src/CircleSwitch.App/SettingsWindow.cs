@@ -224,9 +224,11 @@ internal sealed class SettingsWindow : Window
             _loading = true;
             try { inner.Children.Add(page.Build()); }
             finally { _loading = false; }
+            // スクロールバーの幅はいつも取っておく（出る・消えるで中身の幅が変わると、アプリ設定の表が横に動き、
+            // 円の大きさとスクロールの有無が互いを変え合う。2026-11-26 ユーザー報告）。要らない時はつまみを描かない（SettingsUi の ScrollBar）
             var scroll = new ScrollViewer
             {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = inner, Visibility = Visibility.Collapsed,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Visible, Content = inner, Visibility = Visibility.Collapsed,
             };
             AutomationProperties.SetAutomationId(scroll, "page-" + ids[i]);
             stack.Children.Add(scroll);

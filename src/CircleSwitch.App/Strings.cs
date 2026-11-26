@@ -30,8 +30,8 @@ internal static class Strings
     internal static string Running => T("動作中", "Running");
     internal static string HowTo => T(
         "Shift を長押しすると、カーソルの所に円が出ます。\n" +
-        "長押しするキーと時間は「起動」で変えられます。\n" +
-        "「起動」で使うにすると、ホイールボタンのダブルクリックでも出せます。\n" +
+        "長押しするキーと時間は「アプリ設定」で変えられます。\n" +
+        "「アプリ設定」でマウスを「使う」にすると、ホイールボタンのダブルクリックでも出せます。\n" +
         "アプリの上でキーを離すと、そのアプリに切り替わります。\n" +
         "アプリを左クリックしても切り替わります。キーで開いた円は出たままです。\n" +
         "ダブルクリックで開いた円は、アプリを左クリックすると切り替えて閉じます。\n" +
@@ -41,11 +41,11 @@ internal static class Strings
         "ホイールクリックで、その窓を閉じます。\n" +
         "アイコンをドラッグして別の枠で離すと、位置を入れ替えます。\n" +
         "下半分は登録したアプリの場所です。「+」を押すと、起動中のアプリから登録できます。\n" +
-        "下の枠の幅が「登録数に合わせる」の時は「+」が出ません。「円」から登録します。\n" +
+        "下の枠の幅が「登録数に合わせる」の時は「+」が出ません。「アプリ設定」から登録します。\n" +
         "円はキーを離す・中央を押す・円の外をクリックすると閉じます。",
         "Hold Shift and the circle appears at the cursor.\n" +
-        "Change the key and the hold time under Opening.\n" +
-        "Turn on the wheel button under Opening to open it with a double-click too.\n" +
+        "Change the key and the hold time under App settings.\n" +
+        "Set Mouse to Use under App settings to open it with a wheel-button double-click too.\n" +
         "Release the key over an app to switch to it.\n" +
         "Left-clicking an app also switches. A circle opened by the key stays open.\n" +
         "A circle opened by a double-click switches and closes when you left-click an app.\n" +
@@ -55,7 +55,7 @@ internal static class Strings
         "Middle-click to close that window.\n" +
         "Drag an icon onto another slot to swap their positions.\n" +
         "The lower half holds your registered apps. Click a + to add a running app.\n" +
-        "With \"Fit to apps\" there is no +. Register under Circle.\n" +
+        "With \"Fit to apps\" there is no +. Register under App settings.\n" +
         "The circle closes when you release the key, press the centre, or click outside.");
     internal static string ExitHint => T(
         "この窓を閉じても動き続けます。終了するには、タスクバー右下のアイコンを右クリックして「終了」を選びます。",

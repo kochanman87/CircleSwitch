@@ -80,7 +80,7 @@ public sealed class JsonStore<T>(string? path, int version, Func<T> defaults) wh
 
             var next = path + ".tmp";
             File.WriteAllText(next, JsonSerializer.Serialize(value, Options));
-            if (exists) File.Replace(next, path, path + ".bak");
+            if (exists) ReplaceWithRetry(next, path, path + ".bak");
             else File.Move(next, path);
             State = LoadState.Loaded;
             return true;
@@ -88,6 +88,31 @@ public sealed class JsonStore<T>(string? path, int version, Func<T> defaults) wh
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Windows の ERROR_UNABLE_TO_REMOVE_REPLACED（1175）。</summary>
+    private const int UnableToRemoveReplaced = unchecked((int)0x80070497);
+
+    /// <summary>
+    /// File.Replace。.bak が既にある時に、まれに 1175 で一時的に断られるので、少し待って同じ置き換えをやり直す。
+    /// 2026-11-26 実測（.cache の中で保存を 6,000 回、ビルド・テストを並行）: 7回発生、いずれも .bak がある時の置き換え。
+    /// 断られた直後は本体が前の値のまま・.tmp と .bak も残っていて、20ms 後のやり直しが7回とも1回目で成功した。
+    /// 何がファイルを掴んでいるかは未確認（ウイルス対策の検査などと推測）。他の種類の失敗はやり直さない（測っていない）。
+    /// </summary>
+    private static void ReplaceWithRetry(string next, string path, string backup)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Replace(next, path, backup);
+                return;
+            }
+            catch (IOException e) when (e.HResult == UnableToRemoveReplaced && attempt < Tuning.SaveRetryCount)
+            {
+                System.Threading.Thread.Sleep(Tuning.SaveRetryDelayMilliseconds);
+            }
         }
     }
 }

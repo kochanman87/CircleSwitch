@@ -620,9 +620,12 @@ internal static class SettingsUi
                     <Track x:Name="PART_Track" IsDirectionReversed="True">
                       <Track.DecreaseRepeatButton><RepeatButton Command="{L}x:Static ScrollBar.PageUpCommand{R}" Template="{L}StaticResource Blank{R}" Focusable="False"/></Track.DecreaseRepeatButton>
                       <Track.IncreaseRepeatButton><RepeatButton Command="{L}x:Static ScrollBar.PageDownCommand{R}" Template="{L}StaticResource Blank{R}" Focusable="False"/></Track.IncreaseRepeatButton>
-                      <Track.Thumb><Thumb Template="{L}StaticResource ThumbBar{R}"/></Track.Thumb>
+                      <Track.Thumb><Thumb x:Name="Knob" Template="{L}StaticResource ThumbBar{R}"/></Track.Thumb>
                     </Track>
                   </Grid>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="Maximum" Value="0"><Setter TargetName="Knob" Property="Visibility" Value="Hidden"/></Trigger>
+                  </ControlTemplate.Triggers>
                 </ControlTemplate>
               </Setter.Value>
             </Setter>

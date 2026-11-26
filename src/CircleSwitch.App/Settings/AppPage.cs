@@ -23,18 +23,19 @@ namespace CircleSwitch.App;
 internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
 {
     /// <summary>
-    /// 円の絵の一辺 = 大きさ100%の時の直径 × 大きさ（%）＋ 余白。絵の枠は今の大きさに合わせる。
+    /// 円の絵の一辺 = 大きさ100%の時の直径 × 大きさ（%）＋ 余白。ただし円の列に収まらなければ絵を縮める。
     /// 2026-11-25: 枠を最大（160%）で固定すると、100% の時に円の周りの余白が大きすぎた（ユーザー指摘「余白が美しくない」）。
-    /// 大きさの変化は、円の右の表が横へ動くことと、円そのものの大きさで分かる。
+    /// 2026-11-26: 大きさで表が動く・横並び⇔縦積みが切り替わり続ける（ユーザー報告）→ 表は位置を固定し、円だけ伸縮させる。
     /// </summary>
     private const double DiameterAt100 = 250, DiagramPad = 8;
 
-    /// <summary>円と右の表の間。円が大きく横に並べられない時は、表を円の下へ回す。</summary>
+    /// <summary>円の列と右の表の間。</summary>
     private const double CircleGap = 22;
 
     private Grid _circleBox = null!;
     private FrameworkElement _table = null!;
     private Border _circleCard = null!;
+    private ColumnDefinition _circleColumn = null!;
 
     /// <summary>登録済みのアプリの項目の濃さ。</summary>
     private const double PinnedOpacity = 0.45;
@@ -103,20 +104,28 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
 
         page.Children.Add(BuildOpening());
 
-        // 円を左、表を右に並べ、まとめてカードの中央に置く（両脇に大きな余白を作らない）
+        // 円の列（幅は窓の幅だけで決まり、大きさでは変わらない）を左、表を右に並べ、まとめてカードの中央に置く。
+        // 表は上揃えで、大きさを変えても位置が動かない（− ＋ を続けて押せる）
         _circleBox = new Grid { HorizontalAlignment = HorizontalAlignment.Center };
+        _circleColumn = new ColumnDefinition { Width = new GridLength(MaxSide) };
+        _circleBox.ColumnDefinitions.Add(_circleColumn);
         _circleBox.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _circleBox.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _circleBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _circleBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _circleBox.Children.Add(BuildRing());
+        var ring = BuildRing();
+        ring.VerticalAlignment = VerticalAlignment.Center; // 表より小さい時は表の高さの中央
+        _circleBox.Children.Add(ring);
         _table = BuildTable();
-        _table.VerticalAlignment = VerticalAlignment.Center;
+        _table.VerticalAlignment = VerticalAlignment.Top;
+        _table.HorizontalAlignment = HorizontalAlignment.Left;
+        _table.Margin = new Thickness(CircleGap, 0, 0, 0);
+        Grid.SetColumn(_table, 1);
         _circleBox.Children.Add(_table);
         _circleCard = SettingsUi.Panel(_circleBox);
         _circleCard.Padding = new Thickness(14, 12, 14, 12);
         _circleCard.Margin = new Thickness(0, 12, 0, 0);
-        _circleCard.SizeChanged += (_, _) => PlaceCircle();
+        _circleCard.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged && PlaceCircle()) Redraw();
+        };
         page.Children.Add(_circleCard);
         PlaceCircle();
 
@@ -214,25 +223,28 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
 
     // ---- カード2: 円の絵と表 ----
 
-    /// <summary>今の大きさの円の絵の一辺。</summary>
-    private double DiagramSide => DiameterAt100 * (_ringSize?.Value ?? 100) / 100.0 + DiagramPad;
+    /// <summary>一番大きい（最大の％の）円の絵の一辺。円の列の幅の上限。</summary>
+    private static double MaxSide => DiameterAt100 * Tuning.RingMaxPercent / 100.0 + DiagramPad;
 
-    /// <summary>円と表を横に並べられるならそうし、無理なら表を円の下へ回す。</summary>
-    private void PlaceCircle()
+    /// <summary>今の大きさの円の絵の一辺（円の列に収まるかは見ない）。</summary>
+    private double WantedSide => DiameterAt100 * (_ringSize?.Value ?? 100) / 100.0 + DiagramPad;
+
+    /// <summary>
+    /// 円の列の幅（最大の円の一辺か、カードから表を除いた残りの狭い方）を決め、円の絵をその幅に収まる大きさにする。
+    /// 列の幅はカードの幅だけで決まり、大きさの％では変わらない（表が動かない）。
+    /// 絵の大きさが変わった時は true（次の Draw から効く）。
+    /// </summary>
+    private bool PlaceCircle()
     {
-        if (_circleCard is null || _table is null) return;
+        if (_circleCard is null || _table is null || _ring is null) return false;
         _table.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double inner = _circleCard.ActualWidth - _circleCard.Padding.Left - _circleCard.Padding.Right - 2;
-        bool stacked = inner > 0 && DiagramSide + CircleGap + _table.DesiredSize.Width > inner;
-        Grid.SetRow(_ring, 0);
-        Grid.SetColumn(_ring, 0);
-        Grid.SetColumnSpan(_ring, stacked ? 2 : 1);
-        _ring.HorizontalAlignment = HorizontalAlignment.Center;
-        Grid.SetRow(_table, stacked ? 1 : 0);
-        Grid.SetColumn(_table, stacked ? 0 : 1);
-        Grid.SetColumnSpan(_table, stacked ? 2 : 1);
-        _table.HorizontalAlignment = stacked ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        _table.Margin = stacked ? new Thickness(0, 12, 0, 0) : new Thickness(CircleGap, 0, 0, 0);
+        double column = inner > 0 ? Math.Clamp(inner - _table.DesiredSize.Width, 1, MaxSide) : MaxSide;
+        if (Math.Abs(_circleColumn.Width.Value - column) > 0.5) _circleColumn.Width = new GridLength(column);
+        double side = Math.Min(WantedSide, column);
+        if (Math.Abs(_ring.Width - side) <= 0.5) return false;
+        _ring.Resize(side);
+        return true;
     }
 
     private RingDiagram BuildRing()
@@ -390,8 +402,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         labelRow.Children.Add(label);
 
         _list = new UniformGrid { Columns = 2 };
-        var scroll = new ScrollViewer { Content = _list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var listBox = SettingsUi.Panel(scroll);
+        var scroll = new ScrollViewer { Content = _list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };        var listBox = SettingsUi.Panel(scroll);
         listBox.Padding = new Thickness(4);
 
         var section = new StackPanel();
@@ -471,12 +482,8 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         // 下の枠の数は保存前でも絵に出す（並びは本物と同じ BottomLayout.For で作る）
         var shown = s.ShownSlots == bottomCount ? s : s with { BottomMaxSlots = bottomCount };
         _layout = BottomLayout.For(shown);
-        // 絵の枠を今の大きさに合わせ、円はその枠いっぱいに描く
-        if (Math.Abs(_ring.Width - DiagramSide) > 0.5)
-        {
-            _ring.Resize(DiagramSide);
-            PlaceCircle();
-        }
+        // 絵の枠を今の大きさ（円の列に収まる範囲）に合わせ、円はその枠いっぱいに描く
+        PlaceCircle();
         _ring.Draw(shown.Bottom, _layout, _centreSize.Value, Top(topCount), 1, _layout.Shows(_selected) ? _selected : -1);
         foreach (var row in _rows)
         {
