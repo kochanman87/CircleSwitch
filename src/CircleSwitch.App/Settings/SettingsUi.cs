@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -138,6 +139,9 @@ internal static class SettingsUi
     internal const string GlyphOpenFile = "", GlyphMinimize = "", GlyphWindowClose = "",
         GlyphSwap = "", GlyphUndo = "";
 
+    /// <summary>設定の「動作（離した時）」の行。指で触る手（Segoe MDL2 Assets の E815。2026-11-28 に候補を描いて選んだ）。</summary>
+    internal const string GlyphRelease = "";
+
     private const double RowMinHeight = 52;
 
     private static SolidColorBrush Solid(byte r, byte g, byte b)
@@ -159,6 +163,50 @@ internal static class SettingsUi
     // ---- 文字 ----
 
     /// <summary>ページの上の大きめの見出し。</summary>
+    /// <summary>
+    /// 左の項目の上に出す、アプリのアイコン・名前・版（2026-11-28 ユーザー指示: CursorJump の設定画面のように）。
+    /// タイトルバーの題名とアイコンは消したまま（2026-11-26 ユーザー指示、Native.HideCaption）。
+    /// アイコンは常駐のアイコンと同じ埋め込みの .ico から読む。読めなければ名前と版だけ。
+    /// </summary>
+    internal static FrameworkElement Brand(string name, string version)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 18) };
+        if (AppImage() is { } image)
+        {
+            var picture = new Image { Source = image, Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            row.Children.Add(picture);
+        }
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Text, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (version.Length > 0) words.Children.Add(new TextBlock { Text = version, FontSize = 11, Foreground = Sub });
+        row.Children.Add(words);
+        AutomationProperties.SetAutomationId(row, "brand");
+        AutomationProperties.SetName(row, version.Length > 0 ? $"{name} {version}" : name);
+        return row;
+    }
+
+    /// <summary>.ico の中から、200% の画面でもぼけない大きさ（64px 以上で最小）の絵。無ければ一番大きい絵。</summary>
+    private static System.Windows.Media.Imaging.BitmapSource? AppImage()
+    {
+        try
+        {
+            using var stream = typeof(SettingsUi).Assembly.GetManifestResourceStream("CircleSwitch.ico");
+            if (stream is null) return null;
+            var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var frames = decoder.Frames.OrderBy(f => f.PixelWidth).ToArray();
+            if (frames.Length == 0) return null;
+            var frame = frames.FirstOrDefault(f => f.PixelWidth >= 64) ?? frames[^1];
+            frame.Freeze();
+            return frame;
+        }
+        catch (Exception e) when (e is System.IO.IOException or NotSupportedException or System.IO.FileFormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     internal static TextBlock Heading(string text) => new()
     {
         Text = text, FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 0, 0, 16),

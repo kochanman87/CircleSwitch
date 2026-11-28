@@ -65,6 +65,20 @@ public sealed class WheelButton(int button, int moveLimit, int unseenLimit, Acti
             note(WheelNote.Clicked);
         }
 
+        if (mode == WheelOpen.Hold && detector.IsKept)
+        {
+            // 「残す」で残した円（2026-11-28 ユーザー指示）: もう一度の長押しで閉じる。分かるまで預かり、
+            // 短押しなら普通のクリックとして返す（円は残る）。押したままの連打など、数えない押下は今までどおり素通し
+            detector.KeyDown(button, now);
+            bool closing = detector.IsClosing;
+            _double = false;
+            _since = now;
+            _window = doubleWindow;
+            var held = _gate.Down(point, closing);
+            send(held);
+            return new WheelResult(held.Swallow, signal);
+        }
+
         if (detector.IsLatched)
         {
             // 円の上なら円が受け取る（閉じる操作）。中央・外は取消にし、開いた時と同じボタンを下へ渡さない
@@ -131,7 +145,12 @@ public sealed class WheelButton(int button, int moveLimit, int unseenLimit, Acti
     public void Interrupt(HoldDetector detector, WheelNote reason)
     {
         if (!IsUndecided) return;
-        if (!_double) detector.PointerDown(onMenu: false); // 長押しの候補から外す
+        // 長押しの候補から外す。残した円を閉じる長押しの途中なら、閉じる判定だけやめる（円は残す）
+        if (!_double)
+        {
+            if (detector.IsClosing) detector.CancelClose();
+            else detector.PointerDown(onMenu: false);
+        }
         send(_gate.ReturnNow());
         note(reason);
     }
@@ -153,7 +172,12 @@ public sealed class WheelButton(int button, int moveLimit, int unseenLimit, Acti
         }
 
         var signal = detector.Tick(now);
-        if (!_double && _gate.IsWaiting && !detector.IsWaiting)
+        if (!_double && _gate.IsWaiting && detector.ClosedByHold(button))
+        {
+            // この押下の長押しで残した円を閉じた。押しも離しも下へ渡さない
+            _gate.TakeOver();
+        }
+        else if (!_double && _gate.IsWaiting && !detector.IsWaiting && !detector.IsClosing)
         {
             send(_gate.Follow(waiting: false, showing: detector.IsShowing));
             note(detector.IsShowing ? WheelNote.Opened : WheelNote.Suppressed);

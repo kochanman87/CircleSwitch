@@ -72,6 +72,13 @@ public sealed record AppSettings
     /// <summary>マウスの戻る・進むボタンの長押しで開く（2026-11-26）。初期値は使わない。既定値ありの追加なので版は上げない。</summary>
     public SideButton Side { get; init; } = SideButton.Off;
 
+    /// <summary>
+    /// 長押し（キー・戻る・進む）で開いた円を、離しても残す（2026-11-28 ユーザー指示。画面の文言は「離した時 [閉じる｜残す]」）。
+    /// 残した円はダブルクリックで開いた円と同じ閉じ方（アプリの左クリックで切り替えて閉じる、中央・外のクリックで閉じる）。
+    /// 初期値は閉じる（今までどおり）。既定値ありの追加なので版は上げない。
+    /// </summary>
+    public bool KeepOpen { get; init; }
+
     /// <summary>起動時に新しい版を確認する（2026-11-26 ユーザー指示。CursorJump と同じく初期値は確認する）。インストール版でだけ効く。</summary>
     public bool CheckUpdates { get; init; } = true;
 

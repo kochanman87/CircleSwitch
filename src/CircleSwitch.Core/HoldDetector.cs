@@ -34,12 +34,17 @@ public sealed record HoldOptions(
 /// 長押しの状態機械。
 /// 表示後に閉じるのは「呼び出しキーを離す／中央か外をクリック」だけ。左クリック・他のキー・ホイールでは閉じない。
 /// 例外（2026-11-23 ユーザー決定）: ダブルクリックで開いた円（IsLatched）では、アプリの左クリックでも閉じる。
+/// 「離した時: 残す」（keepOpen。2026-11-28 ユーザー指示）では、長押しで開いた円も出た時点で IsLatched にする
+/// （離すキーを持たない＝閉じ方はダブルクリックの円と同じ）。
+/// 加えて、残した円（IsKept）は呼び出しキー・設定した戻る進むボタンを「もう一度長押し」しても閉じる（2026-11-28 ユーザー指示）。
+/// ダブルクリックで開いた円にはこの閉じ方を付けない。
 /// 右クリック・ホイールクリック・ドラッグ・「+」とその候補では閉じない。キーで開いた円は今までどおり。
 /// 入力を観測するだけで、握りつぶす判断は持たない。
 /// isDown は「いま処理中の入力を反映する前」の押下状態を返す前提（Windows の低レベルフックの仕様）。
 /// 1本のスレッドからだけ呼ぶ。
 /// </summary>
-public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Func<bool>? mayShow = null)
+/// <param name="keepOpen">長押しで開いた円を離しても残すか（設定 KeepOpen）。開く時に毎回読む。</param>
+public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Func<bool>? mayShow = null, Func<bool>? keepOpen = null)
 {
     private enum State { Idle, Pending, Showing, Blocked }
 
@@ -51,12 +56,29 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     private long _since;
     private bool _releaseSelects;
 
+    // 「残す」で残した円（_kept）と、それを閉じるための2回目の長押し（_closeKey を押した時刻 _closeSince）
+    private bool _kept, _closedByHold;
+    private int _closeKey;
+    private long _closeSince;
+
     public bool IsActive => _state != State.Idle;
     public bool IsShowing => _state == State.Showing;
     public bool IsWaiting => _state == State.Pending;
 
     /// <summary>離すキーの無い表示（ダブルクリックで開いた）。閉じるのは中央・外のクリックだけ。</summary>
     public bool IsLatched => IsShowing && _key == NoKey;
+
+    /// <summary>「離した時: 残す」で残した円。もう一度の長押しでも閉じる。</summary>
+    public bool IsKept => IsLatched && _kept;
+
+    /// <summary>残した円を閉じる長押しを数えている途中。</summary>
+    public bool IsClosing => IsKept && _closeKey != NoKey;
+
+    /// <summary>直前に、このキー・ボタンの長押しで残した円を閉じた（その押下は離すまで何もしない）。</summary>
+    public bool ClosedByHold(int key) => _state == State.Blocked && _closedByHold && _key == key;
+
+    /// <summary>閉じる長押しの途中で他の操作が来た（動いた等）。円は閉じない。</summary>
+    public void CancelClose() => _closeKey = NoKey;
 
     /// <summary>何も押されていなくて、円も出ていない。</summary>
     public bool IsFree() => _state == State.Idle && !IsAnythingElseHeld(NoKey);
@@ -67,6 +89,8 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         _key = NoKey;
         _state = State.Showing;
         _releaseSelects = false;
+        _kept = false;
+        _closeKey = NoKey;
         return HoldSignal.Show;
     }
 
@@ -81,6 +105,17 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
             {
                 Begin(key, now);
                 return HoldSignal.None;
+            }
+            if (IsKept)
+            {
+                if (key == _closeKey) return HoldSignal.None; // 押しっぱなしの自動連打
+                // 新しく押した時だけ数える（開いた時のキーを押したままの連打は数えない）
+                if (_closeKey == NoKey && !isDown(key))
+                {
+                    _closeKey = key;
+                    _closeSince = now;
+                    return HoldSignal.None;
+                }
             }
             if (key == _key)
             {
@@ -102,6 +137,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         if (synthetic) return Interrupt();
 
         _pressed.Remove(key);
+        if (key == _closeKey) _closeKey = NoKey;
         if (_state == State.Idle || key != _key) return HoldSignal.None;
 
         var result = !IsShowing ? HoldSignal.None : _releaseSelects ? HoldSignal.Commit : HoldSignal.Cancel;
@@ -138,7 +174,8 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     public HoldSignal Tick(long now)
     {
         // 押した直後は押下状態がまだ反映されていないことがあるので、長押し時間までは確かめない。
-        if (_state == State.Idle || IsLatched || now - _since < options.HoldMilliseconds) return HoldSignal.None;
+        if (IsLatched) return _kept ? TickClose(now) : HoldSignal.None;
+        if (_state == State.Idle || now - _since < options.HoldMilliseconds) return HoldSignal.None;
 
         if (!isDown(_key))
         {
@@ -159,7 +196,34 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
 
         _state = State.Showing;
         _releaseSelects = true;
+        if (keepOpen?.Invoke() == true)
+        {
+            // 離すキーを持たない表示にする。押したままのキーは「他に押されている物」として残す
+            if (!options.NeverHeld.Contains(_key)) _pressed.Add(_key);
+            _key = NoKey;
+            _releaseSelects = false;
+            _kept = true;
+            _closeKey = NoKey;
+        }
         return HoldSignal.Show;
+    }
+
+    /// <summary>残した円で、もう一度の長押しが成立したら閉じる。閉じた押下は離すまで Blocked（開き直さない）。</summary>
+    private HoldSignal TickClose(long now)
+    {
+        if (_closeKey == NoKey || now - _closeSince < options.HoldMilliseconds) return HoldSignal.None;
+        if (!isDown(_closeKey))
+        {
+            _closeKey = NoKey; // 離した通知を見逃していた
+            return HoldSignal.None;
+        }
+        _key = _closeKey;
+        _since = now;
+        _closeKey = NoKey;
+        _kept = false;
+        _closedByHold = true;
+        _state = State.Blocked;
+        return HoldSignal.Cancel;
     }
 
     /// <summary>離しが届かないと分かった。切替はしない。</summary>
@@ -174,6 +238,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     {
         _key = key;
         _since = now;
+        _closedByHold = false;
         _pressed.Remove(key);
         // 既に押されていた（起動前から押していた等）なら、長さが分からないので成立させない。
         _state = isDown(key) || IsAnythingElseHeld(key) ? State.Blocked : State.Pending;
@@ -191,6 +256,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
 
         if (IsShowing)
         {
+            _closeKey = NoKey; // 閉じる長押しの途中なら取りやめる
             // 他のキーでは閉じない。ただし文字入力などの途中なので、離した時に切替へ化けさせない
             _releaseSelects = false;
             return HoldSignal.None;

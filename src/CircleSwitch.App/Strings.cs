@@ -171,6 +171,8 @@ internal static class Strings
 
     // ---- 設定窓 ----
     internal static string SettingsTitle => T("サークルスイッチ 設定", "CircleSwitch Settings");
+    /// <summary>設定画面の左上の版（2026-11-28 ユーザー指示: CursorJump のようにアイコンと版を出す）。版が読めなければ空。</summary>
+    internal static string BrandVersion(string version) => version is "" or "-" ? "" : $"v{version}";
     internal static string InUse => T("使用中", "In use");
     internal static string On => T("オン", "On");
     internal static string Off => T("オフ", "Off");
@@ -192,6 +194,11 @@ internal static class Strings
     internal static string SideOff => T("使わない", "Don't use");
     internal static string SideBack => T("戻る", "Back");
     internal static string SideForward => T("進む", "Forward");
+    // 2026-11-28 ユーザー決定（案A）: 「動作」の行に「離した時 [閉じる｜残す]」
+    internal static string ActionLabel => T("動作", "Behavior");
+    internal static string ReleaseLabel => T("離した時", "On release");
+    internal static string ReleaseClose => T("閉じる", "Close");
+    internal static string ReleaseKeep => T("残す", "Keep open");
     internal static string WheelDontUse => T("使わない", "Don't use");
     internal static string HoldMore => T("増やす", "Increase");
     internal static string HoldLess => T("減らす", "Decrease");
@@ -220,6 +227,9 @@ internal static class Strings
     internal static string HelpStepHold(string key) => T($"{key} を長押し", $"Hold {key}");
     internal static string HelpStepAim => T("アプリに合わせる", "Point at an app");
     internal static string HelpStepRelease => T("離すと切り替わる", "Release to switch");
+    // 「離した時: 残す」の時のヘルプのアニメーション（2026-11-28 ユーザー指示: 今の設定どおりに見せる）
+    internal static string HelpStepKept => T("離しても円は残る", "The circle stays after release");
+    internal static string HelpStepClick => T("クリックで切り替わる", "Click to switch");
     internal static string HelpRightClick => T("右クリック", "Right-click");
     internal static string HelpMinimize => T("最小化", "Minimize");
     internal static string HelpWheelClick => T("ホイールクリック", "Wheel click");

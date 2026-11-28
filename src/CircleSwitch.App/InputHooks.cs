@@ -22,7 +22,8 @@ internal readonly record struct InputSignal(HoldSignal Kind, ScreenPoint Point, 
 ///      （ホイールの長押しで開く方式は 2026-11-23 に廃止）
 ///      ダブルクリックで開いた円の中央・外のホイールクリック（取消）も含む
 ///   3. 長押しか分かるまで預かった戻る・進むボタン（設定したどちらか1つ）と、その対の離し（2026-11-26 ユーザー指示。
-///      同じ WheelButton の長押し。短押し・動いた・他の入力では作り直して返す）
+///      同じ WheelButton の長押し。短押し・動いた・他の入力では作り直して返す）。
+///      「離した時: 残す」で残した円の表示中は、それを閉じる長押しか分かるまで預かる（2026-11-28 ユーザー指示）
 ///   他は必ず CallNextHookEx の値を返す。例外が起きた時も必ず通す。
 /// - フック内で画面・ファイル・他プロセスに触れない。遅いと Windows に無言で外される（上限1秒）。
 ///   例外は、ホイールボタンを預かる前に1回だけ読む窓の情報（相手の応答を待たない読取りだけ。COM は使わない）。
@@ -134,7 +135,9 @@ internal sealed class InputHooks : IDisposable
                 new HashSet<int> { 0x14, 0x15, 0x16, 0x19, 0x1A, 0xE7, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5 },
                 Native.VK_MBUTTON),
             IsHeld,
-            () => ShowGuard.MayShow(_settings()));
+            () => ShowGuard.MayShow(_settings()),
+            // 設定の参照を読むだけ（ファイルに触れない）。開く時に毎回読むので、判定器の作り直しは要らない
+            () => _settings().KeepOpen);
 
     // 預かった押下は Windows の押下状態に出ない
     private bool IsHeld(int key) => Native.IsKeyDown(key)
@@ -379,8 +382,9 @@ internal sealed class InputHooks : IDisposable
         UseNextDetector();
         var settings = _settings();
         var mode = SideButtons.ModeFor(settings.Side, key);
-        // 設定していないボタンと、ダブルクリックで開いた円の表示中は、今までどおり何も預からない（止める例外を広げない）
-        if (mode == WheelOpen.Off || _detector.IsLatched) return default;
+        // 設定していないボタンと、ダブルクリックで開いた円の表示中は、今までどおり何も預からない（止める例外を広げない）。
+        // 「残す」で残した円の表示中は、もう一度の長押しで閉じるために預かる（2026-11-28 ユーザー指示）
+        if (mode == WheelOpen.Off || (_detector.IsLatched && !_detector.IsKept)) return default;
         return side.Down(_detector, point, Environment.TickCount64, mode, 0, Blocked, _menu?.TakesClick(point) == true);
 
         WheelNote? Blocked() =>

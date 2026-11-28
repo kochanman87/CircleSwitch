@@ -88,7 +88,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
 
     private ComboBox _trigger = null!;
     private StepField _hold = null!;
-    private SettingsUi.Segments _wheel = null!, _side = null!;
+    private SettingsUi.Segments _wheel = null!, _side = null!, _release = null!;
     private RingDiagram _ring = null!;
     private UniformGrid _list = null!;
     private StepField _topMax = null!, _bottomMax = null!, _ringSize = null!, _centreSize = null!;
@@ -153,6 +153,8 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(OpenRowHeight) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(SideRowHeight) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(OpenRowHeight) });
 
         // 1行目: キーボード「[キー▼] を [− 秒 ＋] 秒長押し」
         AddHeading(grid, 0, SettingsUi.GlyphKeyboard, Strings.KeyboardLabel);
@@ -202,6 +204,23 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         }, Strings.SideOff, Strings.SideBack, Strings.SideForward);
         AutomationProperties.SetName(_side, Strings.SideHoldLabel);
         PlaceOpening(grid, MouseLine(Strings.SideHoldLabel, _side), 3);
+
+        var rule2 = new Border { Height = 1, Background = SettingsUi.Line, Margin = new Thickness(0, 2, 0, 2) };
+        Grid.SetRow(rule2, 4);
+        Grid.SetColumnSpan(rule2, 3);
+        grid.Children.Add(rule2);
+
+        // 4行目: 動作「離した時 [閉じる｜残す]」（2026-11-28 ユーザー決定、案A）。キーと戻る・進むの長押しの両方に効く。
+        // 文言の列はマウスの2行と同じ幅で、選択肢の左端をそろえる
+        AddHeading(grid, 5, SettingsUi.GlyphRelease, Strings.ActionLabel);
+        _release = new SettingsUi.Segments("release", index =>
+        {
+            bool keep = index == 1;
+            if (Context.IsLoading() || keep == Context.Current().KeepOpen) return;
+            Context.Apply(s => s with { KeepOpen = keep });
+        }, Strings.ReleaseClose, Strings.ReleaseKeep);
+        AutomationProperties.SetName(_release, Strings.ReleaseLabel);
+        PlaceOpening(grid, MouseLine(Strings.ReleaseLabel, _release), 5);
 
         var panel = SettingsUi.Panel(grid);
         panel.Padding = new Thickness(14, 4, 14, 4);
@@ -456,6 +475,7 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         _hold.Load(settings);
         _wheel.Choose(Array.IndexOf(Modes, settings.Wheel));
         _side.Choose(Array.IndexOf(Sides, settings.Side));
+        _release.Choose(settings.KeepOpen ? 1 : 0);
         _topMax.Load(settings);
         _bottomMax.Load(settings);
         _ringSize.Load(settings);

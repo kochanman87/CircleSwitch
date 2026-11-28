@@ -203,6 +203,7 @@ internal sealed class SettingsWindow : Window
         string[] glyphs = [SettingsUi.GlyphApps, SettingsUi.GlyphSetting, SettingsUi.GlyphHelp];
 
         var side = new StackPanel { Margin = new Thickness(10, 16, 10, 10) };
+        side.Children.Add(SettingsUi.Brand(Strings.ProductName, Strings.BrandVersion(Updates.Version)));
         _nav = _pages.Select((page, i) =>
         {
             var button = new SettingsUi.NavButton(glyphs[i], page.Title, "nav-" + ids[i], () => GoTo(i));

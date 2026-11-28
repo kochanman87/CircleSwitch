@@ -14,6 +14,8 @@ namespace CircleSwitch.App;
 /// ヘルプ: 使い方のアニメーションと、4つの小さなタイル（右クリック・ホイールクリック・ドラッグ・中央か外）。
 /// 2026-11-25 ユーザー承認（HTML の試作で確認）で、文章の箇条書きをやめた。動作状況の窓の Strings.HowTo はそのまま。
 /// アニメーションは小さな画面の絵の中で ①キーを押す → ②カーソルの所に円 → ③アイコンへ動いて光る → ④離すと円が消えて後ろの窓が前へ、を繰り返す。
+/// 「離した時: 残す」の時は ①押す → ②円 → ③離しても円は残る → ④アイコンへ動いて光る → ⑤クリックで円が消えて後ろの窓が前へ
+/// （2026-11-28 ユーザー指示: 今の設定どおりに見せる）。設定が変わったら動きを組み直す（Load）。
 /// ページを離れる・最小化・窓を閉じる時は止める（Hidden / Closed）。
 /// </summary>
 internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
@@ -31,10 +33,21 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
     /// </summary>
     private const double Press = 0.6, Appear = 1.2, MoveFrom = 1.8, Arrive = 2.6, Release = 3.6, Reset = 5.6, Loop = 6.0;
 
+    /// <summary>
+    /// 「残す」の時の1周（秒）。①0.6 で押す ②1.2 で円 ③2.0 で離す（円は残る）④2.6〜3.4 でアイコンへ、3.4 で光る
+    /// ⑤4.2 でクリック、6.2 で元へ、6.6 で次の周。2026-11-28 の初期値。上と同じく1段を約1秒とし、離す段を足した。
+    /// </summary>
+    private const double KeptUp = 2.0, KeptMoveFrom = 2.6, KeptArrive = 3.4, KeptClick = 4.2, KeptReset = 6.2, KeptLoop = 6.6;
+
     private FrameworkElement _scene = null!;
     private Storyboard _story = null!;
-    private TextBlock _cap = null!, _stepHold = null!;
+    private TextBlock _cap = null!, _stepHold = null!, _stepAim = null!, _stepRelease = null!, _stepKept = null!, _stepClick = null!;
+    private FrameworkElement _front = null!, _ring = null!, _glow = null!, _cursor = null!, _pressed = null!, _key = null!, _ripple = null!;
+    private Point _target;
     private bool _running;
+
+    /// <summary>今組んである動きが「残す」の物か。null はまだ組んでいない。</summary>
+    private bool? _kept;
 
     internal override string Title => Strings.PageHelp;
 
@@ -73,7 +86,7 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         var front = Window(40, 24, 200, 130, RingArt.Auto);
         front.Opacity = 0;
         canvas.Children.Add(front);
-        Key(front, UIElement.OpacityProperty, (0, 0, false), (Release + 0.1, 0, false), (Release + 0.3, 1, true), (Reset - 0.3, 1, false), (Reset, 0, true));
+        _front = front;
 
         // 円（カーソルの所に出る）。8個の点のうち左上が狙うアプリ（後ろの窓と同じ色）
         double size = RingOuter * 2;
@@ -101,11 +114,8 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         Canvas.SetLeft(ring, RingX - RingOuter);
         Canvas.SetTop(ring, RingY - RingOuter);
         canvas.Children.Add(ring);
-        Key(ring, UIElement.OpacityProperty, (0, 0, false), (Appear, 0, false), (Appear + 0.2, 1, true), (Release, 1, false), (Release + 0.25, 0, true));
-        foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
-            Key(ring, new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, axis),
-                (0, 0.85, false), (Appear, 0.85, false), (Appear + 0.2, 1, true), (Release, 1, false), (Release + 0.25, 0.85, true));
-        Key(glow, UIElement.OpacityProperty, (0, 0, false), (Arrive, 0, false), (Arrive + 0.15, 1, true), (Release, 1, false), (Release + 0.1, 0, true));
+        _ring = ring;
+        _glow = glow;
 
         // カーソル（先端が点）。円の中心から狙うアイコンへ動く
         var cursor = new Path
@@ -116,12 +126,22 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         };
         Panel.SetZIndex(cursor, 10);
         canvas.Children.Add(cursor);
+        _cursor = cursor;
         double rad0 = TargetDegrees * Math.PI / 180;
-        double toX = RingX + DotRadius * Math.Cos(rad0), toY = RingY + DotRadius * Math.Sin(rad0);
-        Key(cursor, new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.XProperty),
-            (0, RingX, false), (MoveFrom, RingX, false), (Arrive, toX, true), (Reset, toX, false), (Reset + 0.01, RingX, false));
-        Key(cursor, new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.YProperty),
-            (0, RingY, false), (MoveFrom, RingY, false), (Arrive, toY, true), (Reset, toY, false), (Reset + 0.01, RingY, false));
+        _target = new Point(RingX + DotRadius * Math.Cos(rad0), RingY + DotRadius * Math.Sin(rad0));
+
+        // クリックの波紋（「残す」の時だけ動かす）。狙うアイコンの所で広がって消える
+        const double RippleSize = 34;
+        var ripple = new Ellipse
+        {
+            Width = RippleSize, Height = RippleSize, Stroke = SettingsUi.Accent, StrokeThickness = 2, Opacity = 0,
+            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1), IsHitTestVisible = false,
+        };
+        Canvas.SetLeft(ripple, _target.X - RippleSize / 2);
+        Canvas.SetTop(ripple, _target.Y - RippleSize / 2);
+        Panel.SetZIndex(ripple, 9);
+        canvas.Children.Add(ripple);
+        _ripple = ripple;
 
         // キーキャップ（左下）。押している間は沈んで強調色
         _cap = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = SettingsUi.Text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -135,8 +155,8 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         Canvas.SetTop(key, StageHeight - 36 - 12);
         Panel.SetZIndex(key, 11);
         canvas.Children.Add(key);
-        Key(pressed, UIElement.OpacityProperty, (0, 0, false), (Press, 1, false), (Release, 0, false));
-        Key(key, new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.YProperty), (0, 0, false), (Press, 2, false), (Release, 0, false));
+        _pressed = pressed;
+        _key = key;
 
         var screen = new Border
         {
@@ -170,14 +190,61 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
     {
         var grid = new Grid { Margin = new Thickness(0, 10, 0, 0), Height = 22 };
         _stepHold = Caption(grid);
-        var aim = Caption(grid);
-        aim.Text = Strings.HelpStepAim;
-        var release = Caption(grid);
-        release.Text = Strings.HelpStepRelease;
-        Key(_stepHold, UIElement.OpacityProperty, (0, 1, false), (MoveFrom, 0, false));
-        Key(aim, UIElement.OpacityProperty, (0, 0, false), (MoveFrom, 1, false), (Release, 0, false));
-        Key(release, UIElement.OpacityProperty, (0, 0, false), (Release, 1, false), (Reset, 0, false));
+        _stepAim = Caption(grid);
+        _stepAim.Text = Strings.HelpStepAim;
+        _stepRelease = Caption(grid);
+        _stepRelease.Text = Strings.HelpStepRelease;
+        _stepKept = Caption(grid);
+        _stepKept.Text = Strings.HelpStepKept;
+        _stepClick = Caption(grid);
+        _stepClick.Text = Strings.HelpStepClick;
         return grid;
+    }
+
+    /// <summary>動きを組む。kept は「離した時: 残す」。使わない部品は見えないままにする（字幕・波紋は初めから透明）。</summary>
+    private void Animate(bool kept)
+    {
+        _story.Children.Clear();
+        var x = new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.XProperty);
+        var y = new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.YProperty);
+        var scales = new[]
+        {
+            new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, ScaleTransform.ScaleXProperty),
+            new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, ScaleTransform.ScaleYProperty),
+        };
+
+        // キーを離す時刻・円が消える時刻（離す、または、クリック）・アイコンへ動く時刻・元へ戻す時刻
+        double up = kept ? KeptUp : Release, close = kept ? KeptClick : Release;
+        double moveFrom = kept ? KeptMoveFrom : MoveFrom, arrive = kept ? KeptArrive : Arrive, reset = kept ? KeptReset : Reset;
+        _story.Duration = TimeSpan.FromSeconds(kept ? KeptLoop : Loop);
+
+        Key(_pressed, UIElement.OpacityProperty, (0, 0, false), (Press, 1, false), (up, 0, false));
+        Key(_key, y, (0, 0, false), (Press, 2, false), (up, 0, false));
+
+        Key(_ring, UIElement.OpacityProperty, (0, 0, false), (Appear, 0, false), (Appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0, true));
+        foreach (var scale in scales)
+            Key(_ring, scale, (0, 0.85, false), (Appear, 0.85, false), (Appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0.85, true));
+        Key(_glow, UIElement.OpacityProperty, (0, 0, false), (arrive, 0, false), (arrive + 0.15, 1, true), (close, 1, false), (close + 0.1, 0, true));
+        Key(_front, UIElement.OpacityProperty, (0, 0, false), (close + 0.1, 0, false), (close + 0.3, 1, true), (reset - 0.3, 1, false), (reset, 0, true));
+
+        Key(_cursor, x, (0, RingX, false), (moveFrom, RingX, false), (arrive, _target.X, true), (reset, _target.X, false), (reset + 0.01, RingX, false));
+        Key(_cursor, y, (0, RingY, false), (moveFrom, RingY, false), (arrive, _target.Y, true), (reset, _target.Y, false), (reset + 0.01, RingY, false));
+
+        if (kept)
+        {
+            Key(_ripple, UIElement.OpacityProperty, (0, 0, false), (close, 1, false), (close + 0.45, 0, true));
+            foreach (var scale in scales)
+                Key(_ripple, scale, (0, 0.4, false), (close, 0.4, false), (close + 0.45, 1.5, true));
+            Key(_stepHold, UIElement.OpacityProperty, (0, 1, false), (up, 0, false));
+            Key(_stepKept, UIElement.OpacityProperty, (0, 0, false), (up, 1, false), (arrive, 0, false));
+            Key(_stepClick, UIElement.OpacityProperty, (0, 0, false), (arrive, 1, false), (reset, 0, false));
+        }
+        else
+        {
+            Key(_stepHold, UIElement.OpacityProperty, (0, 1, false), (moveFrom, 0, false));
+            Key(_stepAim, UIElement.OpacityProperty, (0, 0, false), (moveFrom, 1, false), (Release, 0, false));
+            Key(_stepRelease, UIElement.OpacityProperty, (0, 0, false), (Release, 1, false), (reset, 0, false));
+        }
     }
 
     private static TextBlock Caption(Grid grid)
@@ -228,6 +295,13 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         string key = Strings.KeyCap(settings.Trigger);
         _cap.Text = key;
         _stepHold.Text = Strings.HelpStepHold(key);
+        if (_kept == settings.KeepOpen) return;
+        // 動いている間は中身を変えられないので、止めて組み直し、見えていれば最初から流す
+        bool running = _running;
+        if (running) _story.Stop(_scene);
+        _kept = settings.KeepOpen;
+        Animate(settings.KeepOpen);
+        if (running) _story.Begin(_scene, isControllable: true);
     }
 
     internal override void Shown()
