@@ -303,7 +303,8 @@ internal static class Strings
     internal static string UpdateTitle => T("新しい版があります", "A new version is available");
     internal static string UpdateVersions(string current, string next) => T($"今の版 {current} → 新しい版 {next}", $"Current {current} → New {next}");
     internal static string UpdateNotes => T("変更点", "What's new");
-    internal static string UpdateNow => T("更新して再起動", "Update and restart");
+    // 2026-11-29 ユーザー指示: 「更新して再起動」は Windows の再起動に見えるので「更新」だけ
+    internal static string UpdateNow => T("更新", "Update");
     internal static string UpdateLater => T("後で", "Later");
     internal static string UpdateSkip => T("この版を飛ばす", "Skip this version");
     internal static string UpdateDownloading(int percent) => T($"ダウンロード中… {percent}%", $"Downloading… {percent}%");
