@@ -72,6 +72,8 @@ internal sealed class GeneralPage(SettingsContext context) : SettingsPage(contex
             Context.Apply(s => s with { CheckUpdates = on });
         });
         var checkNow = SettingsUi.Button(Strings.UpdateCheckNow, "checkNow", () => Updates.CheckNow(Window.GetWindow(_checkUpdates)));
+        // このアプリの GitHub（2026-11-29 ユーザー指示）。版の行の下
+        var github = SettingsUi.Button(Strings.OpenLink, "openGitHub", () => OpenUrl(Updates.Repository));
 
         page.Children.Add(SettingsUi.CardRows(
             (Strings.AutoStartLabel, _autoStart),
@@ -79,7 +81,8 @@ internal sealed class GeneralPage(SettingsContext context) : SettingsPage(contex
             (Strings.ThemeLabel, _theme),
             (Strings.LanguageLabel, _language),
             (Strings.UpdateAutoLabel, _checkUpdates),
-            (Strings.UpdateVersionLabel(Updates.Version), checkNow)));
+            (Strings.UpdateVersionLabel(Updates.Version), checkNow),
+            ("GitHub", github)));
 
         // 除外するアプリ（前面にある間は円を出さない）。各行に ×、最後に「＋ 追加」
         page.Children.Add(SettingsUi.Group(Strings.ExcludedLabel));

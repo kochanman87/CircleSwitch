@@ -23,7 +23,8 @@ internal static class Updates
     /// リリースを置く所。2026-11-26 時点で非公開（ユーザーが後で公開する予定）。
     /// 非公開の間は、合言葉なしの確認は失敗する見込み（未確認）。
     /// </summary>
-    private const string Repository = "https://github.com/kochanman87/CircleSwitch";
+    /// <summary>このアプリのリポジトリ。更新の確認先で、設定「全般」の GitHub の行も開く（2026-11-29 ユーザー指示）。</summary>
+    internal const string Repository = "https://github.com/kochanman87/CircleSwitch";
 
     private static UpdateManager? _manager;
     private static Func<AppSettings> _current = () => new AppSettings();

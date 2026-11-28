@@ -18,7 +18,7 @@
          コードを変えたらコミット前に上げる: 互換を壊す→MAJOR、機能追加→MINOR（PATCH は0）、修正→PATCH。タグは vX.Y.Z。
          Directory.Build.props に置かないのは、Core は配布物の部品で単独の版を持たず、
          dev.ps1 release が zip の名前をこのファイルから読むため（置き場所を1つにする）。 -->
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <!-- .NET の探索先。SDK は publish の時しか埋め込まない（Microsoft.NET.Publish.targets で確認）。
          環境変数で渡さないのは、このアプリから起動した他アプリにまで伝わるため。
          AppRelative だけを探すので、PC共通の .NET や DOTNET_ROOT には落ちない。 -->

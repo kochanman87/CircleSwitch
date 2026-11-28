@@ -94,8 +94,8 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         words.Children.Add(new TextBlock { Text = "CursorJump", FontWeight = FontWeights.SemiBold, Foreground = SettingsUi.Text, VerticalAlignment = VerticalAlignment.Center });
         words.Children.Add(new TextBlock { Text = Strings.HelpSameAuthor, FontSize = 12, Foreground = SettingsUi.Sub, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
 
-        var booth = SettingsUi.Button(Strings.HelpOpenBooth, "cursorJumpBooth", () => Open(CursorJumpBooth));
-        var github = SettingsUi.Button(Strings.HelpOpenGitHub, "cursorJumpGitHub", () => Open(CursorJumpGitHub));
+        var booth = SettingsUi.Button(Strings.HelpOpenBooth, "cursorJumpBooth", () => OpenUrl(CursorJumpBooth));
+        var github = SettingsUi.Button(Strings.HelpOpenGitHub, "cursorJumpGitHub", () => OpenUrl(CursorJumpGitHub));
         booth.Margin = new Thickness(8, 0, 0, 0);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         buttons.Children.Add(github); // 左に GitHub、右に BOOTH（2026-11-29 ユーザー指示）
@@ -105,19 +105,6 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         card.Padding = new Thickness(16, 0, 14, 0);
         AutomationProperties.SetAutomationId(card, "cursorJump");
         return card;
-    }
-
-    /// <summary>既定のブラウザで開く。開けなければ画面の下の知らせに出す。</summary>
-    private void Open(string url)
-    {
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Context.ShowMessage(Strings.LinkFailed);
-        }
     }
 
     /// <summary>小さな画面の絵（後ろの窓・手前の窓・円・カーソル・キーキャップ）。</summary>

@@ -243,6 +243,7 @@ internal static class Strings
     internal static string HelpSameAuthor => T("同じ作者のアプリ", "By the same author");
     internal static string HelpOpenBooth => "BOOTH";
     internal static string HelpOpenGitHub => "GitHub";
+    internal static string OpenLink => T("開く", "Open");
     internal static string LinkFailed => T("ブラウザで開けませんでした", "Couldn't open the browser");
 
     internal static string PickerTitle => T("アプリを選ぶ", "Choose an app");

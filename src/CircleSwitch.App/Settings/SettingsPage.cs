@@ -84,4 +84,17 @@ internal abstract class SettingsPage(SettingsContext context)
 
     /// <summary>窓を閉じる・作り直す時。購読はここで外す。</summary>
     internal virtual void Closed() { }
+
+    /// <summary>既定のブラウザで開く。開けなければ画面の上の知らせに出す。</summary>
+    protected void OpenUrl(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Context.ShowMessage(Strings.LinkFailed);
+        }
+    }
 }
