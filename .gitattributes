@@ -1,1 +1,4 @@
 scripts/hooks/* text eol=lf
+
+# GitHub の言語の集計から開発用の道具（PowerShell・JavaScript）を外す。アプリは C# だけ（2026-11-28 ユーザー指示）
+scripts/** linguist-detectable=false
