@@ -4,3 +4,5 @@
 # 2026-11-26 ユーザー承認: アプリのアイコン K7（中身は画像のチャンク IHDR/sRGB/gAMA/pHYs/IDAT/IEND だけと確認）
 d870edb8287aa5cfdbdf59ed2cc7a5e8e1c85703967d5a3429090d89a372a9da  docs/images/icon.png
 2fa8d8df51380d622368bab1cb786599980d2498295a8e3d60831b3709ad6c52  src/CircleSwitch.App/Assets/CircleSwitch.ico
+# 2026-11-28 ユーザー承認: README の円の画像（--demo の見本。中身は IHDR/IDAT/IEND だけ、文字・ユーザー名・パス無しと確認）
+ec24adaec16fafa8a6addb33c2d88bb72b45b456679856016b15880cabdd8794  docs/images/circle.png

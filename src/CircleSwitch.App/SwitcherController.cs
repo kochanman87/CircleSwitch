@@ -349,6 +349,9 @@ internal sealed class SwitcherController : IDisposable
 
     internal void SaveSnapshot(string file) => _popup.SaveSnapshot(ReadContent(), file);
 
+    /// <summary>README 用。この PC の窓を読まず、見本のアプリを並べた円を透明な背景で画像にする（DemoRing）。</summary>
+    internal void SaveDemoSnapshot(string file) => _popup.SaveSnapshot(DemoRing.Content(_keeper.Current), file, transparent: true);
+
     private static bool Near(ScreenPoint a, ScreenPoint b) =>
         Math.Abs(a.X - b.X) <= Tuning.StillPixels && Math.Abs(a.Y - b.Y) <= Tuning.StillPixels;
 

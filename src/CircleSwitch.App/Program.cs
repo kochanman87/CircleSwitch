@@ -17,10 +17,11 @@ namespace CircleSwitch.App;
 ///   --pin exeのパス     下の枠の代わりに登録する（試験用。複数可。--data-dir が無ければ何も保存しない）
 ///   --status on         動作状況の窓を出し、閉じたら終了する（試験用）。常駐中なら、その動作状況を開くだけ
 ///   --snapshot png      入力の監視も保存もせず、今の円を画像に書いて終わる（見た目の確認用。他の指定と併用可）
+///   --demo on           --snapshot と併用。この PC の窓を読まず、見本のアプリを並べた円を透明な背景で書く（README の画像用。DemoRing）
 /// </summary>
 internal static class Program
 {
-    private sealed record Options(int ExitAfter, string? Directory, IReadOnlyList<RegisteredApp> Pins, bool Status, string? Snapshot);
+    private sealed record Options(int ExitAfter, string? Directory, IReadOnlyList<RegisteredApp> Pins, bool Status, string? Snapshot, bool Demo);
 
     [STAThread]
     private static int Main(string[] args)
@@ -46,7 +47,8 @@ internal static class Program
         {
             _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             using var viewer = new SwitcherController(keeper, _ => { }, _ => { }, readOnly: true);
-            viewer.SaveSnapshot(Path.GetFullPath(file));
+            if (options.Demo) viewer.SaveDemoSnapshot(Path.GetFullPath(file));
+            else viewer.SaveSnapshot(Path.GetFullPath(file));
             return 0;
         }
 
@@ -183,7 +185,7 @@ internal static class Program
     private static Options Parse(string[] args)
     {
         int seconds = 0;
-        bool status = false;
+        bool status = false, demo = false;
         string? directory = null, snapshot = null;
         var pins = new List<RegisteredApp>();
         // 値の付け忘れを黙って捨てない（自動終了しないまま残るため）
@@ -197,6 +199,7 @@ internal static class Program
                 case "--data-dir": directory = Path.GetFullPath(value); break;
                 case "--status": status = value == "on"; break;
                 case "--snapshot": snapshot = value; break;
+                case "--demo": demo = value == "on"; break;
                 case "--pin":
                     var path = Path.GetFullPath(value);
                     var key = AppIdentifier.OfFile(path);
@@ -207,6 +210,8 @@ internal static class Program
         }
         // 試験用の登録を、本物の設定へ書き込まない
         if (pins.Count == 0) directory ??= SettingsKeeper.DefaultDirectory;
-        return new Options(seconds, directory, pins, status, snapshot);
+        // 見本は画像にする時だけ（常駐の起動で見本を出さない）
+        if (demo && snapshot is null) throw new ArgumentException("--demo は --snapshot と一緒に使う");
+        return new Options(seconds, directory, pins, status, snapshot, demo);
     }
 }

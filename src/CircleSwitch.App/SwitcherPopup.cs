@@ -671,7 +671,8 @@ internal sealed class SwitcherPopup : Window
     }
 
     /// <summary>入力を使わない見た目の確認用。画面には出さない。</summary>
-    internal void SaveSnapshot(RingContent content, string file)
+    /// <param name="transparent">背景を塗らない（README の画像用。--demo）。</param>
+    internal void SaveSnapshot(RingContent content, string file, bool transparent = false)
     {
         Fill(content);
         // 窓が複数あるアプリがあれば、その外周も描く
@@ -697,7 +698,7 @@ internal sealed class SwitcherPopup : Window
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(Brushes.DimGray, null, new Rect(0, 0, all, all));
+            if (!transparent) dc.DrawRectangle(Brushes.DimGray, null, new Rect(0, 0, all, all));
             if (branched)
             {
                 // VisualBrush は描いてある範囲だけを写すので、窓全体の座標で切り出す

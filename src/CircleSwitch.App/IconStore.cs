@@ -21,6 +21,7 @@ internal sealed class IconStore
     internal ImageSource For(AppEntry entry)
     {
         if (_cache.TryGetValue(entry.AppKey, out var cached)) return cached;
+        if (DemoRing.IconFor(entry.AppKey) is { } demo) return _cache[entry.AppKey] = demo; // README 用の見本（--demo）
 
         string? source = entry.AppKey switch
         {
