@@ -72,7 +72,52 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         tiles.Children.Add(Tile(SettingsUi.GlyphSwap, Strings.HelpDrag, Strings.HelpSwap, 2));
         tiles.Children.Add(Tile(SettingsUi.GlyphUndo, Strings.HelpCentreOutside, Strings.HelpCancel, 3));
         page.Children.Add(tiles);
+
+        page.Children.Add(SettingsUi.Group(Strings.HelpSeeAlso));
+        page.Children.Add(BuildCursorJump());
         return page;
+    }
+
+    // 2026-11-28 ユーザー指示: ヘルプの一番下に CursorJump の案内。ボタンは2つとも普通のグレー（2026-11-29 ユーザー指示）。
+    // URL は CursorJump の CLAUDE.md で公開してよいとされている物だけ（リポジトリと BOOTH の商品）
+    private const string CursorJumpGitHub = "https://github.com/kochanman87/CursorJump";
+    private const string CursorJumpBooth = "https://kochanman87.booth.pm/items/8344258";
+
+    /// <summary>「CursorJump　同じ作者のアプリ」と、BOOTH・GitHub を開くボタンの1枚のカード。</summary>
+    private Border BuildCursorJump()
+    {
+        var words = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var icon = SettingsUi.Icon(SettingsUi.GlyphMouse, 16);
+        icon.Foreground = SettingsUi.Text;
+        icon.Margin = new Thickness(0, 0, 12, 0);
+        words.Children.Add(icon);
+        words.Children.Add(new TextBlock { Text = "CursorJump", FontWeight = FontWeights.SemiBold, Foreground = SettingsUi.Text, VerticalAlignment = VerticalAlignment.Center });
+        words.Children.Add(new TextBlock { Text = Strings.HelpSameAuthor, FontSize = 12, Foreground = SettingsUi.Sub, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+
+        var booth = SettingsUi.Button(Strings.HelpOpenBooth, "cursorJumpBooth", () => Open(CursorJumpBooth));
+        var github = SettingsUi.Button(Strings.HelpOpenGitHub, "cursorJumpGitHub", () => Open(CursorJumpGitHub));
+        booth.Margin = new Thickness(8, 0, 0, 0);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(github); // 左に GitHub、右に BOOTH（2026-11-29 ユーザー指示）
+        buttons.Children.Add(booth);
+
+        var card = SettingsUi.Panel(SettingsUi.CardRow(words, buttons, "CursorJump"));
+        card.Padding = new Thickness(16, 0, 14, 0);
+        AutomationProperties.SetAutomationId(card, "cursorJump");
+        return card;
+    }
+
+    /// <summary>既定のブラウザで開く。開けなければ画面の下の知らせに出す。</summary>
+    private void Open(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Context.ShowMessage(Strings.LinkFailed);
+        }
     }
 
     /// <summary>小さな画面の絵（後ろの窓・手前の窓・円・カーソル・キーキャップ）。</summary>

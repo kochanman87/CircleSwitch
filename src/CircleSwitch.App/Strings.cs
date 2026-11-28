@@ -238,6 +238,12 @@ internal static class Strings
     internal static string HelpSwap => T("入れ替え", "Swap");
     internal static string HelpCentreOutside => T("中央・外", "Centre or outside");
     internal static string HelpCancel => T("やめる", "Cancel");
+    // ヘルプの一番下の CursorJump の案内（2026-11-28 ユーザー指示: 宣伝の文は書かず、名前と「同じ作者のアプリ」だけ）
+    internal static string HelpSeeAlso => T("あわせて使う", "Works well with");
+    internal static string HelpSameAuthor => T("同じ作者のアプリ", "By the same author");
+    internal static string HelpOpenBooth => "BOOTH";
+    internal static string HelpOpenGitHub => "GitHub";
+    internal static string LinkFailed => T("ブラウザで開けませんでした", "Couldn't open the browser");
 
     internal static string PickerTitle => T("アプリを選ぶ", "Choose an app");
     internal static string PickerRunning => T("今動いているアプリ", "Running apps");

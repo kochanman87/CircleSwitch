@@ -63,6 +63,10 @@ PowerShell 7 で、リポジトリの直下から実行します。
 ./scripts/dev.ps1 release   # インストーラーの作成
 ```
 
+## あわせて使う
+
+- [CursorJump](https://github.com/kochanman87/CursorJump)（同じ作者のアプリ）
+
 ## ライセンス
 
 MIT（[LICENSE](LICENSE)）。同梱の .NET ランタイムはそのライセンスに従います。
@@ -82,5 +86,7 @@ A tray app that shows a circular app switcher at the mouse cursor while you hold
 Download `CircleSwitch-win-Setup.exe` (auto-update) or `CircleSwitch-win-Portable.zip` from [Releases](../../releases). Windows 10 / 11, 64-bit. .NET is bundled.
 
 The installed version checks GitHub for updates at startup (can be turned off). No other network access.
+
+See also: [CursorJump](https://github.com/kochanman87/CursorJump) (by the same author).
 
 License: MIT.
