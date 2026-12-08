@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Threading;
@@ -43,7 +44,7 @@ internal sealed class InputHooks : IDisposable
     private readonly Native.HookProc _mouseProc;
     private HoldDetector _detector;
     private HoldDetector? _nextDetector;
-    private (TriggerKey Key, int Milliseconds, SideButton Side) _applied;
+    private (TriggerKey Key, int Milliseconds, SideButton Side, KeyOpen Open) _applied;
     private readonly WheelButton _wheel;
 
     /// <summary>戻る（XBUTTON1）・進む（XBUTTON2）。設定で選んだ方だけ預かる（SideButtons.ModeFor）。</summary>
@@ -88,8 +89,8 @@ internal sealed class InputHooks : IDisposable
         _forward = Button(SideButtons.ForwardKey);
         var start = settings();
         TriggerKeys = KeysOf(start.Trigger);
-        _applied = (start.Trigger, start.HoldMilliseconds, start.Side);
-        _detector = CreateDetector(TriggerKeys, start.HoldMilliseconds, start.Side);
+        _applied = (start.Trigger, start.HoldMilliseconds, start.Side, start.KeyOpen);
+        _detector = CreateDetector(TriggerKeys, start.HoldMilliseconds, start.Side, start.KeyOpen);
         _thread = new Thread(Run) { IsBackground = true, Name = "InputHooks", Priority = ThreadPriority.Highest };
     }
 
@@ -103,6 +104,9 @@ internal sealed class InputHooks : IDisposable
         TriggerKey.Alt => [Native.VK_LMENU, Native.VK_RMENU],
         TriggerKey.LeftAlt => [Native.VK_LMENU],
         TriggerKey.RightAlt => [Native.VK_RMENU],
+        TriggerKey.Win => [Native.VK_LWIN, Native.VK_RWIN],
+        TriggerKey.LeftWin => [Native.VK_LWIN],
+        TriggerKey.RightWin => [Native.VK_RWIN],
         _ => [Native.VK_LSHIFT, Native.VK_RSHIFT],
     };
 
@@ -113,13 +117,13 @@ internal sealed class InputHooks : IDisposable
     internal void Reload()
     {
         var now = _settings();
-        if (_applied == (now.Trigger, now.HoldMilliseconds, now.Side)) return;
-        _applied = (now.Trigger, now.HoldMilliseconds, now.Side);
+        if (_applied == (now.Trigger, now.HoldMilliseconds, now.Side, now.KeyOpen)) return;
+        _applied = (now.Trigger, now.HoldMilliseconds, now.Side, now.KeyOpen);
         var keys = KeysOf(now.Trigger);
         TriggerKeys = keys;
         _loop?.BeginInvoke(() =>
         {
-            _nextDetector = CreateDetector(keys, now.HoldMilliseconds, now.Side);
+            _nextDetector = CreateDetector(keys, now.HoldMilliseconds, now.Side, now.KeyOpen);
             UseNextDetector();
         });
     }
@@ -132,20 +136,26 @@ internal sealed class InputHooks : IDisposable
         _nextDetector = null;
     }
 
-    private HoldDetector CreateDetector(int[] keys, int milliseconds, SideButton side) =>
-        new(new HoldOptions(
+    private HoldDetector CreateDetector(int[] keys, int milliseconds, SideButton side, KeyOpen open)
+    {
+        var triggers = SideButtons.Triggers(keys, side);
+        return new(new HoldOptions(
                 // 長押しで開くのはキーと、設定した戻る・進むボタン（ホイールの長押しは 2026-11-23 に廃止）
-                SideButtons.Triggers(keys, side),
+                triggers,
                 milliseconds,
                 Watched,
                 // CapsLock、かな、漢字、IMEオン/オフ、英数・ひらがな・半角/全角、文字の直接入力
                 new HashSet<int> { 0x14, 0x15, 0x16, 0x19, 0x1A, 0xE7, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5 },
-                Native.VK_MBUTTON),
+                Native.VK_MBUTTON,
+                // キーの2回押し（2026-12-08）。戻る・進むボタンはいつも長押し
+                HoldKeys: open == KeyOpen.DoublePress ? triggers.Where(SideButtons.IsButton).ToHashSet() : null,
+                DoubleKeys: open == KeyOpen.Hold ? null : keys.ToHashSet()),
             IsHeld,
             () => ShowGuard.MayShow(_settings()),
             // 設定の参照を読むだけ（ファイルに触れない）。開く時に毎回読むので、判定器の作り直しは要らない。
             // キーボードと戻る・進むで別の設定（2026-11-29 ユーザー指示）
             key => _settings().KeepsOpen(side: SideButtons.IsButton(key)));
+    }
 
     // 預かった押下は Windows の押下状態に出ない
     private bool IsHeld(int key) => Native.IsKeyDown(key)
@@ -302,7 +312,7 @@ internal sealed class InputHooks : IDisposable
                 if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN)
                     signal = _detector.KeyDown(key, Environment.TickCount64, synthetic);
                 else if (message is Native.WM_KEYUP or Native.WM_SYSKEYUP)
-                    signal = _detector.KeyUp(key, synthetic);
+                    signal = _detector.KeyUp(key, synthetic, Environment.TickCount64);
 
                 if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) InterruptButtons(null, WheelNote.OtherInput);
                 SyncClock();
@@ -376,8 +386,8 @@ internal sealed class InputHooks : IDisposable
                 return new IntPtr(1);
             }
 
-            // 移動は大量に来るので、待機中と同じく何もせず通す
-            if (code >= 0 && _detector.IsActive)
+            // 移動は大量に来るので、待機中と同じく何もせず通す。2回押しの間のクリック・ホイールは1回目を取り消す
+            if (code >= 0 && (_detector.IsActive || _detector.IsTapPending))
             {
                 bool wheel = message is Native.WM_MOUSEWHEEL or Native.WM_MOUSEHWHEEL;
                 bool press = message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN;

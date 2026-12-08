@@ -39,6 +39,15 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
     /// </summary>
     private const double KeptUp = 2.0, KeptMoveFrom = 2.6, KeptArrive = 3.4, KeptClick = 4.2, KeptReset = 6.2, KeptLoop = 6.6;
 
+    /// <summary>
+    /// 「2回押し」の時（2026-12-08 ユーザー指示）。0.6 で押して 0.2 秒で離し、1.0 で2回目を押す（その時に円）。
+    /// その後は長押しと同じで「離した時」に従う（2026-12-09）。押す間隔は目で2回と分かる長さで、実機の判定の時間とは無関係。
+    /// </summary>
+    private const double TapLength = 0.2, SecondPress = 1.0;
+
+    /// <summary>アニメーションの流れ。設定の「開き方」（2回押しか）と「離した時」（残すか）で決まる。</summary>
+    private readonly record struct Motion(bool Twice, bool Kept);
+
     private FrameworkElement _scene = null!;
     private Storyboard _story = null!;
     private TextBlock _cap = null!, _stepHold = null!, _stepAim = null!, _stepRelease = null!, _stepKept = null!, _stepClick = null!;
@@ -46,8 +55,8 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
     private Point _target;
     private bool _running;
 
-    /// <summary>今組んである動きが「残す」の物か。null はまだ組んでいない。</summary>
-    private bool? _kept;
+    /// <summary>今組んである動き。null はまだ組んでいない。</summary>
+    private Motion? _motion;
 
     internal override string Title => Strings.PageHelp;
 
@@ -233,9 +242,10 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         return grid;
     }
 
-    /// <summary>動きを組む。kept は「離した時: 残す」。使わない部品は見えないままにする（字幕・波紋は初めから透明）。</summary>
-    private void Animate(bool kept)
+    /// <summary>動きを組む。使わない部品は見えないままにする（字幕・波紋は初めから透明）。</summary>
+    private void Animate(Motion motion)
     {
+        bool kept = motion.Kept, twice = motion.Twice;
         _story.Children.Clear();
         var x = new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.XProperty);
         var y = new PropertyPath("(0).(1)", UIElement.RenderTransformProperty, TranslateTransform.YProperty);
@@ -246,16 +256,26 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
         };
 
         // キーを離す時刻・円が消える時刻（離す、または、クリック）・アイコンへ動く時刻・元へ戻す時刻
-        double up = kept ? KeptUp : Release, close = kept ? KeptClick : Release;
+        // 2回押しで残す時は2回目をすぐ離す。閉じる時は2回目を押したまま狙って離す（長押しと同じ）
+        double up = kept ? (twice ? SecondPress + TapLength : KeptUp) : Release, close = kept ? KeptClick : Release;
         double moveFrom = kept ? KeptMoveFrom : MoveFrom, arrive = kept ? KeptArrive : Arrive, reset = kept ? KeptReset : Reset;
+        double appear = twice ? SecondPress : Appear;
         _story.Duration = TimeSpan.FromSeconds(kept ? KeptLoop : Loop);
 
-        Key(_pressed, UIElement.OpacityProperty, (0, 0, false), (Press, 1, false), (up, 0, false));
-        Key(_key, y, (0, 0, false), (Press, 2, false), (up, 0, false));
+        if (twice)
+        {
+            Key(_pressed, UIElement.OpacityProperty, (0, 0, false), (Press, 1, false), (Press + TapLength, 0, false), (SecondPress, 1, false), (up, 0, false));
+            Key(_key, y, (0, 0, false), (Press, 2, false), (Press + TapLength, 0, false), (SecondPress, 2, false), (up, 0, false));
+        }
+        else
+        {
+            Key(_pressed, UIElement.OpacityProperty, (0, 0, false), (Press, 1, false), (up, 0, false));
+            Key(_key, y, (0, 0, false), (Press, 2, false), (up, 0, false));
+        }
 
-        Key(_ring, UIElement.OpacityProperty, (0, 0, false), (Appear, 0, false), (Appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0, true));
+        Key(_ring, UIElement.OpacityProperty, (0, 0, false), (appear, 0, false), (appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0, true));
         foreach (var scale in scales)
-            Key(_ring, scale, (0, 0.85, false), (Appear, 0.85, false), (Appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0.85, true));
+            Key(_ring, scale, (0, 0.85, false), (appear, 0.85, false), (appear + 0.2, 1, true), (close, 1, false), (close + 0.25, 0.85, true));
         Key(_glow, UIElement.OpacityProperty, (0, 0, false), (arrive, 0, false), (arrive + 0.15, 1, true), (close, 1, false), (close + 0.1, 0, true));
         Key(_front, UIElement.OpacityProperty, (0, 0, false), (close + 0.1, 0, false), (close + 0.3, 1, true), (reset - 0.3, 1, false), (reset, 0, true));
 
@@ -326,13 +346,20 @@ internal sealed class HelpPage(SettingsContext context) : SettingsPage(context)
     {
         string key = Strings.KeyCap(settings.Trigger);
         _cap.Text = key;
-        _stepHold.Text = Strings.HelpStepHold(key);
-        if (_kept == settings.KeepOpen) return;
+        _stepHold.Text = settings.KeyOpen switch
+        {
+            KeyOpen.DoublePress => Strings.HelpStepTwice(key),
+            KeyOpen.Both => Strings.HelpStepHoldOrTwice(key),
+            _ => Strings.HelpStepHold(key),
+        };
+        // 「両方」は長押しの流れで見せる（字幕で2回押しもできると伝える）
+        var motion = new Motion(Twice: settings.KeyOpen == KeyOpen.DoublePress, Kept: settings.KeepOpen);
+        if (_motion == motion) return;
         // 動いている間は中身を変えられないので、止めて組み直し、見えていれば最初から流す
         bool running = _running;
         if (running) _story.Stop(_scene);
-        _kept = settings.KeepOpen;
-        Animate(settings.KeepOpen);
+        _motion = motion;
+        Animate(motion);
         if (running) _story.Begin(_scene, isControllable: true);
     }
 

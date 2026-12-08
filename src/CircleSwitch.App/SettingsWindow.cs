@@ -52,7 +52,8 @@ internal sealed class SettingsWindow : Window
             SetTestArea = setTestArea,
         };
 
-        Width = Math.Min(820, SystemParameters.WorkArea.Width - 20);
+        // 2026-12-09: 820 → 940。キーボードの行の最後に開き方のプルダウン（「秒長押しか2回押し」まで）が入り、820 では切れた（ユーザー指摘）
+        Width = Math.Min(940, SystemParameters.WorkArea.Width - 20);
         // 2026-11-25: アプリ設定ページ（大きさ100%）がスクロールせずに収まる高さ（680 では少し足りなかった）
         Height = Math.Min(790, SystemParameters.WorkArea.Height - 20);
         MinWidth = 640;

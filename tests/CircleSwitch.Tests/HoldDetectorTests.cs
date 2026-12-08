@@ -208,9 +208,9 @@ internal static class HoldDetectorTests
         Check.False(rig.Detector.IsShowing);
     }
 
-    [Test] static void 他のキーやホイールでは閉じない()
+    [Test] static void 修飾キー_日本語入力の切替_ホイールでは閉じない()
     {
-        foreach (int key in new[] { KeyA, Escape, RShift, LCtrl, LAlt, LWin, ImeToggle })
+        foreach (int key in new[] { RShift, LCtrl, LAlt, LWin, ImeToggle })
         {
             var rig = new Rig().Down(LShift).Wait(Hold).Down(key).Up(key).Wheel().Wait(1000);
             Check.True(rig.Detector.IsShowing, $"{key}");
@@ -218,8 +218,29 @@ internal static class HoldDetectorTests
         }
     }
 
-    [Test] static void 他のキーを押した後でも左クリックでは選べる() =>
-        new Rig().Down(LShift).Wait(Hold).Down(KeyA).Up(KeyA).Press(Left, onMenu: true).Click().Release(Left).Up(LShift)
+    // ── 大文字の入力（2026-12-09 ユーザー指示）: 呼び出しキーを押したまま文字などのキーを押したら、すぐ取り消す ──
+
+    [Test] static void 呼び出しキーを押したまま文字キーを押すと_すぐ取り消す()
+    {
+        foreach (int key in new[] { KeyA, Escape, F13 })
+        {
+            var rig = new Rig().Down(LShift).Wait(Hold).Down(key);
+            Check.False(rig.Detector.IsShowing, $"{key}");
+            rig.Up(key).Up(LShift).Expect(HoldSignal.Show, HoldSignal.Cancel);
+            Check.False(rig.Detector.IsActive, $"{key} 離した後は待機に戻る");
+        }
+    }
+
+    [Test] static void 文字キーで取り消した後は_押したままでは開き直さない() =>
+        new Rig().Down(LShift).Wait(Hold).Down(KeyA).Up(KeyA).Wait(Hold * 3).Down(KeyA).Up(KeyA).Up(LShift)
+            .Expect(HoldSignal.Show, HoldSignal.Cancel);
+
+    [Test] static void 文字キーで取り消した後も_離して押し直せば開く() =>
+        new Rig().Down(LShift).Wait(Hold).Down(KeyA).Up(KeyA).Up(LShift).Down(LShift).Wait(Hold).Up(LShift)
+            .Expect(HoldSignal.Show, HoldSignal.Cancel, HoldSignal.Show, HoldSignal.Commit);
+
+    [Test] static void 修飾キーを押した後でも左クリックでは選べる() =>
+        new Rig().Down(LShift).Wait(Hold).Down(LCtrl).Up(LCtrl).Press(Left, onMenu: true).Click().Release(Left).Up(LShift)
             .Expect(HoldSignal.Show, HoldSignal.Click, HoldSignal.Cancel);
 
     [Test] static void 次に出した時は離して決定に戻る() =>

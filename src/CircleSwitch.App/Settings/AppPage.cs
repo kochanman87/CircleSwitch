@@ -46,6 +46,9 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
     /// <summary>起動の行の高さ・アイコンの列・名前の列。</summary>
     private const double OpenRowHeight = 52, OpenIconColumn = 34, OpenLabelColumn = 96;
 
+    /// <summary>開き方のプルダウンの、字以外の幅（左右の余白と ▼）。見込みの値（2026-12-09）。</summary>
+    private const double OpenComboChrome = 44;
+
     /// <summary>マウスの2行目（戻る・進む）。見出しが無いので詰める。</summary>
     private const double SideRowHeight = 44;
 
@@ -53,6 +56,9 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
     private const string RunningFormat = "CircleSwitch.RunningApp";
 
     private static readonly TriggerKey[] Keys = Enum.GetValues<TriggerKey>();
+
+    /// <summary>呼び出しキーでの開き方（2026-12-08）。並びは「秒長押し／2回押し／秒長押しか2回押し」。</summary>
+    private static readonly KeyOpen[] Opens = [KeyOpen.Hold, KeyOpen.DoublePress, KeyOpen.Both];
 
     /// <summary>ホイールの開き方は「使わない／使う（ダブルクリック）」の2択。長押しは廃止。
     /// 「使わない」を左にして、下の戻る・進むの行とそろえる（2026-11-26 ユーザー指示）。</summary>
@@ -86,7 +92,8 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
     /// <summary>起動中の一覧の項目をドラッグ中（DoDragDrop の中。その間も画面スレッドの後回しの処理は動く）。</summary>
     private bool _listDragging;
 
-    private ComboBox _trigger = null!;
+    private ComboBox _trigger = null!, _open = null!;
+    private TextBlock _holdBefore = null!;
     private StepField _hold = null!;
     private SettingsUi.Segments _wheel = null!, _side = null!, _release = null!, _releaseSide = null!;
     private RingDiagram _ring = null!;
@@ -170,11 +177,32 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
         _hold = new StepField(Context, "hold", Tuning.HoldMinMilliseconds, Tuning.HoldMaxMilliseconds, 50, 1000, "",
             s => s.HoldMilliseconds, (s, v) => s with { HoldMilliseconds = v });
         _hold.SetSpokenName(Strings.HoldLabel);
+        // 最後の「秒長押し」はプルダウンで、2回押しを選べる（2026-12-08 ユーザー指示）。2回押しだけの時は秒の欄を隠す
+        _open = SettingsUi.Combo("keyOpen", 0, index =>
+        {
+            if (Context.IsLoading()) return;
+            var open = Opens[index];
+            if (open == Context.Current().KeyOpen) return;
+            Context.Apply(s => s with { KeyOpen = open });
+        }, Opens.Select(Strings.KeyOpenName).ToArray());
+        AutomationProperties.SetName(_open, Strings.KeyOpenLabel);
+        // 幅は一番長い項目に合わせて固定する（選ぶたびに行の長さが変わらないように）。字の大きさが決まる表示時に測る
+        _open.Loaded += (_, _) =>
+        {
+            double widest = Opens.Max(o =>
+            {
+                var text = new TextBlock { Text = Strings.KeyOpenName(o), FontSize = _open.FontSize, FontFamily = _open.FontFamily };
+                text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return text.DesiredSize.Width;
+            });
+            _open.MinWidth = Math.Ceiling(widest) + OpenComboChrome;
+        };
+        _holdBefore = Words(Strings.HoldBefore);
         var keyboard = Line();
         keyboard.Children.Add(_trigger);
-        keyboard.Children.Add(Words(Strings.HoldBefore));
+        keyboard.Children.Add(_holdBefore);
         keyboard.Children.Add(_hold);
-        keyboard.Children.Add(Words(Strings.HoldAfter));
+        keyboard.Children.Add(_open);
         PlaceOpening(grid, keyboard, 0);
 
         var rule = new Border { Height = 1, Background = SettingsUi.Line, Margin = new Thickness(0, 2, 0, 2) };
@@ -484,6 +512,14 @@ internal sealed class AppPage(SettingsContext context) : SettingsPage(context)
             _selected = Math.Max(NextEmpty(settings), 0);
         _trigger.SelectedIndex = Array.IndexOf(Keys, settings.Trigger);
         _hold.Load(settings);
+        _open.SelectedIndex = Array.IndexOf(Opens, settings.KeyOpen);
+        bool doubleOnly = settings.KeyOpen == KeyOpen.DoublePress;
+        _hold.Visibility = doubleOnly ? Visibility.Collapsed : Visibility.Visible;
+        // 「を」の直後なら Words の余白があるので足さない（英語の2回押しは「を」に当たる語が無い）
+        bool afterWords = doubleOnly && Strings.KeyOpenBefore(settings.KeyOpen).Length > 0;
+        _open.Margin = new Thickness(afterWords ? 0 : 8, 0, 0, 0);
+        _holdBefore.Text = Strings.KeyOpenBefore(settings.KeyOpen);
+        _holdBefore.Visibility = _holdBefore.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _wheel.Choose(Array.IndexOf(Modes, settings.Wheel));
         _side.Choose(Array.IndexOf(Sides, settings.Side));
         _release.Choose(settings.KeepOpen ? 1 : 0);

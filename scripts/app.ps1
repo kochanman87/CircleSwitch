@@ -10,12 +10,19 @@
     status   常駐しているかを表示する
 
   パスの違う CircleSwitch.App（他の場所の exe、--data-dir の試験用も同じパス）は、PID とパスを両方照合してから送る。
+
+  -Installed  試用 exe ではなくインストール版（%LOCALAPPDATA%\CircleSwitch\current\）を対象にする。
+              試用版を試す前に止め、終わったら起動し直すため（2026-12-08 ユーザー指示: 同じく頼まずに止めて起動し直す）。
 #>
-param([Parameter(Mandatory)][ValidateSet('stop', 'start', 'status')][string]$Task)
+param(
+    [Parameter(Mandatory)][ValidateSet('stop', 'start', 'status')][string]$Task,
+    [switch]$Installed
+)
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$exe = Join-Path $root 'publish\CircleSwitch\CircleSwitch.App.exe'
+$exe = if ($Installed) { Join-Path $env:LOCALAPPDATA 'CircleSwitch\current\CircleSwitch.App.exe' }
+       else { Join-Path $root 'publish\CircleSwitch\CircleSwitch.App.exe' }
 
 function Get-Resident {
     @(Get-Process -Name CircleSwitch.App -ErrorAction SilentlyContinue |
@@ -29,7 +36,7 @@ switch ($Task) {
     }
     'start' {
         if ((Get-Resident).Count -gt 0) { 'already running'; return }
-        if (-not (Test-Path -LiteralPath $exe)) { throw "試用 exe がありません: $exe（先に ./scripts/dev.ps1 build）" }
+        if (-not (Test-Path -LiteralPath $exe)) { throw "exe がありません: $exe（試用版なら先に ./scripts/dev.ps1 build）" }
         $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
         "started pid=$($p.Id)"
     }

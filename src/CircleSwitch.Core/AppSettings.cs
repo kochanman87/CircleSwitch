@@ -25,8 +25,13 @@ public static class AppIdentity
     }
 }
 
-/// <summary>Alt 系は 2026-11-26 ユーザー指示で追加（後ろに足す。保存は名前なので順は影響しない）。</summary>
-public enum TriggerKey { Shift, LeftShift, RightShift, Ctrl, LeftCtrl, RightCtrl, Alt, LeftAlt, RightAlt }
+/// <summary>呼び出しキーでの開き方。Both は長押しでも2回押しでも開く。</summary>
+public enum KeyOpen { Hold, DoublePress, Both }
+
+/// <summary>
+/// Alt 系は 2026-11-26、Win 系は 2026-12-08 のユーザー指示で追加（後ろに足す。保存は名前なので順は影響しない）。
+/// </summary>
+public enum TriggerKey { Shift, LeftShift, RightShift, Ctrl, LeftCtrl, RightCtrl, Alt, LeftAlt, RightAlt, Win, LeftWin, RightWin }
 
 public enum UiLanguage { Auto, Japanese, English }
 
@@ -59,6 +64,12 @@ public sealed record AppSettings
     public TriggerKey Trigger { get; init; } = TriggerKey.Shift;
     /// <summary>呼び出しキーの長押しの時間。2026-11-23 からキー専用（ホイールの長押しは廃止）。</summary>
     public int HoldMilliseconds { get; init; } = Tuning.HoldMilliseconds;
+
+    /// <summary>
+    /// 呼び出しキーでの開き方（2026-12-08 ユーザー指示。画面は「[キー▼] を [− 秒 ＋] [秒長押し▼]」の最後のプルダウン）。
+    /// 戻る・進むボタンは関係なく、いつも長押し。初期値は長押し（今までどおり）。既定値ありの追加なので版は上げない。
+    /// </summary>
+    public KeyOpen KeyOpen { get; init; } = KeyOpen.Hold;
 
     /// <summary>ホイールボタンでの開き方。「ダブルクリック／使わない」の2択（保存済みの Hold は Normalize で Off）。</summary>
     public WheelOpen Wheel { get; init; } = WheelOpen.Off;
@@ -152,6 +163,7 @@ public sealed record AppSettings
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Auto,
             Theme = Enum.IsDefined(Theme) ? Theme : UiTheme.Dark,
             Sort = Enum.IsDefined(Sort) ? Sort : Tuning.DefaultBranchSort,
+            KeyOpen = Enum.IsDefined(KeyOpen) ? KeyOpen : KeyOpen.Hold,
             HoldMilliseconds = Math.Clamp(HoldMilliseconds, Tuning.HoldMinMilliseconds, Tuning.HoldMaxMilliseconds),
             WheelDoubleClickMilliseconds = Math.Clamp(WheelDoubleClickMilliseconds,
                 Tuning.WheelDoubleClickMinMilliseconds, Tuning.WheelDoubleClickMaxMilliseconds),

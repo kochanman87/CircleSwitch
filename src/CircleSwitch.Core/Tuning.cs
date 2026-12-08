@@ -130,6 +130,11 @@ public static class Tuning
     // 気付くまで、外された後の最初の入力から1〜2秒。付け直しても入力は失わない（同じスレッドで付けてから外す）。
     public const int HookCheckMilliseconds = 500, HookGraceMilliseconds = 300, HookMisses = 2;
 
+    // 2026-12-08 呼び出しキーの2回押し（ユーザー指示）。仮の値で、実操作で見直す。
+    // Tap: 1回目を「短く押した」と見なす上限。「両方」では長押しの時間を超えると先に長押しで開くので、実際はその短い方。
+    // Gap: 1回目を離してから2回目を押すまでの上限。ホイールのダブルクリックの初期値と同じ。
+    public const int DoublePressTapMilliseconds = 300, DoublePressGapMilliseconds = 350;
+
     // 2026-12-08 付け直しを動作状況に書く間隔の下限。見えない入力を作る物が常にある環境で、記録を埋めない。
     public const int HookNoticeMilliseconds = 60000;
 }

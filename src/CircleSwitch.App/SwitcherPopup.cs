@@ -773,7 +773,14 @@ internal sealed class SwitcherPopup : Window
         }
         else if (tile.Entry is not { } entry) _label.Set("", Strings.EmptySlot, RingArt.Muted);
         else if (tile.Icon is { } icon && icon.Opacity < 0.5) _label.Set(entry.Name, Strings.AllCloseRequested, RingArt.Muted);
-        else _label.Set(entry.Name, (!entry.IsRunning ? Strings.ActionLaunch : IsAllMinimized(entry) ? Strings.MinimizedState : Strings.ActionSwitch) + position, tile.Accent);
+        else
+        {
+            string action = (!entry.IsRunning ? Strings.ActionLaunch : IsAllMinimized(entry) ? Strings.MinimizedState : Strings.ActionSwitch) + position;
+            // 窓が1つなら外周が出ないので、その窓の題名（ファイル名）を大きく、アプリ名を下の行へ（2026-12-08 ユーザー指示）
+            string title = entry.Windows.Count == 1 ? BranchList.Label(entry.Windows[0].Title, entry.Name) : entry.Name;
+            if (title == entry.Name) _label.Set(entry.Name, action, tile.Accent);
+            else _label.Set(title, Strings.AppAndAction(entry.Name, action), tile.Accent);
+        }
     }
 
     private static void Paint(Tile tile, bool hover)

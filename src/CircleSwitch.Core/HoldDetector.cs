@@ -23,21 +23,33 @@ public enum ClickTarget
 /// <param name="TriggerKeys">呼び出しキー。どれか1個を単独で押した時だけ成立する（完全一致。他のキーが加われば不成立）。</param>
 /// <param name="AlsoWatchHeld">押下を見逃していても「押されている」と確かめる対象（修飾キー・マウスボタン）。</param>
 /// <param name="NeverHeld">離した通知が来ないことがあるキー（日本語入力の切替等）。押した瞬間の割込みとしてだけ扱う。</param>
+/// <param name="HoldKeys">長押しで開くキー。null は TriggerKeys の全部（2回押しだけの設定では、戻る・進むボタンだけになる）。</param>
+/// <param name="DoubleKeys">2回押しで開くキー（TriggerKeys のうち。null は無し）。2026-12-08 ユーザー指示。</param>
+/// <param name="TapMilliseconds">2回押しの1回目を「短く押した」と見なす上限。</param>
+/// <param name="GapMilliseconds">1回目を離してから2回目を押すまでの上限。</param>
 public sealed record HoldOptions(
     IReadOnlySet<int> TriggerKeys,
     int HoldMilliseconds,
     IReadOnlyCollection<int> AlsoWatchHeld,
     IReadOnlySet<int> NeverHeld,
-    int LatchButton = 0);
+    int LatchButton = 0,
+    IReadOnlySet<int>? HoldKeys = null,
+    IReadOnlySet<int>? DoubleKeys = null,
+    int TapMilliseconds = Tuning.DoublePressTapMilliseconds,
+    int GapMilliseconds = Tuning.DoublePressGapMilliseconds);
 
 /// <summary>
 /// 長押しの状態機械。
 /// 表示後に閉じるのは「呼び出しキーを離す／中央か外をクリック」だけ。左クリック・他のキー・ホイールでは閉じない。
+/// 例外（2026-12-09 ユーザー指示）: キーボードの呼び出しキーを押したままの円で、修飾キー以外のキーを押したら取消（大文字の入力。IsTyping）。
 /// 例外（2026-11-23 ユーザー決定）: ダブルクリックで開いた円（IsLatched）では、アプリの左クリックでも閉じる。
 /// 「離した時: 残す」（keepOpen。2026-11-28 ユーザー指示）では、長押しで開いた円も出た時点で IsLatched にする
 /// （離すキーを持たない＝閉じ方はダブルクリックの円と同じ）。
 /// 加えて、残した円（IsKept）は呼び出しキー・設定した戻る進むボタンを「もう一度長押し」しても閉じる（2026-11-28 ユーザー指示）。
 /// ダブルクリックで開いた円にはこの閉じ方を付けない。
+/// 呼び出しキーの2回押し（2026-12-08 ユーザー指示）: 1回目は呼び出しキーだけを短く押して離す（間に他の入力があれば数えない）。
+/// 間を置かずに同じキーを押した瞬間に出す。出た後は長押しで出た円と同じで、設定「離した時」に従う
+/// （閉じる: 2回目のキーを離すと選んで閉じる。残す: 残した円になる。2026-12-09 ユーザー指示）。
 /// 右クリック・ホイールクリック・ドラッグ・「+」とその候補では閉じない。キーで開いた円は今までどおり。
 /// 入力を観測するだけで、握りつぶす判断は持たない。
 /// isDown は「いま処理中の入力を反映する前」の押下状態を返す前提（Windows の低レベルフックの仕様）。
@@ -64,7 +76,14 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     private int _closeKey;
     private long _closeSince;
 
+    // 2回押し: 1回目に短く押して離したキーと離した時刻
+    private int _tapKey;
+    private long _tapAt;
+
     public bool IsActive => _state != State.Idle;
+
+    /// <summary>2回押しの1回目を覚えている（クリック・ホイールが来たら取り消すため、待機中でも知らせてもらう）。</summary>
+    public bool IsTapPending => _tapKey != NoKey;
     public bool IsShowing => _state == State.Showing;
     public bool IsWaiting => _state == State.Pending;
 
@@ -94,6 +113,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         _releaseSelects = false;
         _kept = false;
         _closeKey = NoKey;
+        _tapKey = NoKey;
         return HoldSignal.Show;
     }
 
@@ -106,8 +126,9 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         {
             if (_state == State.Idle)
             {
+                bool second = IsSecondPress(key, now);
                 Begin(key, now);
-                return HoldSignal.None;
+                return second ? OpenByDouble() : HoldSignal.None;
             }
             if (IsKept)
             {
@@ -132,16 +153,41 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         }
 
         if (!options.NeverHeld.Contains(key)) _pressed.Add(key);
+        if (IsTyping(key))
+        {
+            // 大文字の入力（Shift を押したまま A）で、A の前に円が出てしまった。すぐ消す（2026-12-09 ユーザー指示）
+            _tapKey = NoKey;
+            _closeKey = NoKey;
+            _state = State.Blocked; // 呼び出しキーを離すまで開き直さない
+            return HoldSignal.Cancel;
+        }
         return Interrupt();
     }
 
-    public HoldSignal KeyUp(int key, bool synthetic = false)
+    /// <summary>
+    /// キーボードの呼び出しキーで開いて、まだそのキーを押している円で、文字などのキーを押した。
+    /// 修飾キー・マウス（AlsoWatchHeld）と日本語入力の切替（NeverHeld）は数えない。
+    /// 戻る・進むボタンで開いた円・残した円・ダブルクリックの円は今までどおり（他のキーでは閉じない）。
+    /// </summary>
+    private bool IsTyping(int key) =>
+        IsShowing && !IsLatched && !SideButtons.IsButton(_key)
+        && !options.TriggerKeys.Contains(key) && !options.AlsoWatchHeld.Contains(key) && !options.NeverHeld.Contains(key);
+
+    /// <param name="now">離した時刻。2回押しの判定に使う（null なら2回押しとして数えない）。</param>
+    public HoldSignal KeyUp(int key, bool synthetic = false, long? now = null)
     {
         if (synthetic) return Interrupt();
 
         _pressed.Remove(key);
         if (key == _closeKey) _closeKey = NoKey;
         if (_state == State.Idle || key != _key) return HoldSignal.None;
+
+        if (_state == State.Pending && now is { } at && at - _since <= options.TapMilliseconds && options.DoubleKeys?.Contains(key) == true)
+        {
+            // 1回目の短い押し。円は出さず、2回目を待つ
+            _tapKey = key;
+            _tapAt = at;
+        }
 
         var result = !IsShowing ? HoldSignal.None : _releaseSelects ? HoldSignal.Commit : HoldSignal.Cancel;
         _state = State.Idle;
@@ -189,6 +235,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         }
 
         if (_state != State.Pending) return HoldSignal.None;
+        if (options.HoldKeys is { } holds && !holds.Contains(_key)) return HoldSignal.None; // 2回押しだけのキー
 
         // 全画面・除外アプリの時は「表示中」にしない（表示中にすると右クリックを止めてしまう）
         if (IsAnythingElseHeld(_key) || mayShow?.Invoke() == false)
@@ -197,18 +244,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
             return HoldSignal.None;
         }
 
-        _state = State.Showing;
-        _releaseSelects = true;
-        if (keepOpen?.Invoke(_key) == true)
-        {
-            // 離すキーを持たない表示にする。押したままのキーは「他に押されている物」として残す
-            if (!options.NeverHeld.Contains(_key)) _pressed.Add(_key);
-            _key = NoKey;
-            _releaseSelects = false;
-            _kept = true;
-            _closeKey = NoKey;
-        }
-        return HoldSignal.Show;
+        return Show();
     }
 
     /// <summary>残した円で、もう一度の長押しが成立したら閉じる。閉じた押下は離すまで Blocked（開き直さない）。</summary>
@@ -237,6 +273,47 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         return result;
     }
 
+    /// <summary>この押下が2回押しの2回目か。1回目の記録は、成否にかかわらずここで使い切る。</summary>
+    private bool IsSecondPress(int key, long now)
+    {
+        bool second = _tapKey == key && now - _tapAt <= options.GapMilliseconds && options.DoubleKeys?.Contains(key) == true;
+        _tapKey = NoKey;
+        return second;
+    }
+
+    /// <summary>2回目の押下（Begin の後）で出す。他に押されている・出さない状況なら長押しと同じく Blocked。</summary>
+    private HoldSignal OpenByDouble()
+    {
+        if (_state != State.Pending) return HoldSignal.None;
+        if (mayShow?.Invoke() == false)
+        {
+            _state = State.Blocked;
+            return HoldSignal.None;
+        }
+        return Show();
+    }
+
+    /// <summary>
+    /// 出す。離した時の振る舞いは長押しでも2回押しでも同じで、設定「離した時」で決まる（2026-12-09 ユーザー指示）。
+    /// 閉じる: 押しているキーを離すと選んで閉じる。残す: 離すキーを持たない表示にする（設定は開く時に読む）。
+    /// </summary>
+    private HoldSignal Show()
+    {
+        _state = State.Showing;
+        _releaseSelects = true;
+        _kept = false;
+        _closeKey = NoKey;
+        if (keepOpen?.Invoke(_key) == true)
+        {
+            // 押したままのキーは「他に押されている物」として残す
+            if (!options.NeverHeld.Contains(_key)) _pressed.Add(_key);
+            _key = NoKey;
+            _releaseSelects = false;
+            _kept = true;
+        }
+        return HoldSignal.Show;
+    }
+
     private void Begin(int key, long now)
     {
         _key = key;
@@ -255,6 +332,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
 
     private HoldSignal Interrupt()
     {
+        _tapKey = NoKey; // 2回押しの間に他の入力があれば数えない
         if (_state is State.Idle or State.Blocked) return HoldSignal.None;
 
         if (IsShowing)

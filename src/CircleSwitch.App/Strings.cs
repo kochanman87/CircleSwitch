@@ -68,6 +68,8 @@ internal static class Strings
     internal static string Unregistered => T("未登録", "Not set");
     internal static string ActionSwitch => T("切替", "Switch");
     internal static string ActionLaunch => T("起動", "Launch");
+    /// <summary>窓が1つのアプリで、題名の下に出す行（「Excel ・ 切替」）。</summary>
+    internal static string AppAndAction(string app, string action) => $"{app} ・ {action}";
     internal static string NotRunning => T("未起動・選ぶと起動", "Not running - choose to launch");
     internal static string Notepad => T("メモ帳", "Notepad");
     internal static string Paint => T("ペイント", "Paint");
@@ -190,6 +192,15 @@ internal static class Strings
     internal static string MouseLabel => T("マウス", "Mouse");
     internal static string HoldLabel => T("長押しの時間", "Hold time");
     internal static string HoldBefore => T("を", "held for");
+    // 2026-12-08 ユーザー指示: 「秒長押し」をプルダウンにして2回押しを選べるようにした（HoldAfter はその1つ目）
+    internal static string KeyOpenLabel => T("開き方", "How to open");
+    internal static string KeyOpenBefore(KeyOpen open) => open == KeyOpen.DoublePress ? T("を", "") : HoldBefore;
+    internal static string KeyOpenName(KeyOpen open) => open switch
+    {
+        KeyOpen.DoublePress => T("2回押し", "pressed twice"),
+        KeyOpen.Both => T("秒長押しか2回押し", "s, or pressed twice"),
+        _ => HoldAfter,
+    };
     internal static string HoldAfter => T("秒長押し", "s");
     internal static string WheelDoubleClickLabel => T("ホイールボタンのダブルクリック", "Wheel button double-click");
     internal static string WheelUse => T("使う", "Use");
@@ -226,10 +237,13 @@ internal static class Strings
     {
         TriggerKey.Ctrl or TriggerKey.LeftCtrl or TriggerKey.RightCtrl => "Ctrl",
         TriggerKey.Alt or TriggerKey.LeftAlt or TriggerKey.RightAlt => "Alt",
+        TriggerKey.Win or TriggerKey.LeftWin or TriggerKey.RightWin => "Win",
         _ => "Shift",
     };
     internal static string HelpStepHold(string key) => T($"{key} を長押し", $"Hold {key}");
-    internal static string HelpStepAim => T("アプリに合わせる", "Point at an app");
+    // 2026-12-08 呼び出しキーの2回押し
+    internal static string HelpStepTwice(string key) => T($"{key} を2回押す", $"Press {key} twice");
+    internal static string HelpStepHoldOrTwice(string key) => T($"{key} を長押しか2回押し", $"Hold {key}, or press it twice");    internal static string HelpStepAim => T("アプリに合わせる", "Point at an app");
     internal static string HelpStepRelease => T("離すと切り替わる", "Release to switch");
     // 「離した時: 残す」の時のヘルプのアニメーション（2026-11-28 ユーザー指示: 今の設定どおりに見せる）
     internal static string HelpStepKept => T("離しても円は残る", "The circle stays after release");
@@ -272,6 +286,9 @@ internal static class Strings
         TriggerKey.Alt => T("Alt（左右どちらでも）", "Alt (either side)"),
         TriggerKey.LeftAlt => T("左 Alt", "Left Alt"),
         TriggerKey.RightAlt => T("右 Alt", "Right Alt"),
+        TriggerKey.Win => T("Windows（左右どちらでも）", "Windows (either side)"),
+        TriggerKey.LeftWin => T("左 Windows", "Left Windows"),
+        TriggerKey.RightWin => T("右 Windows", "Right Windows"),
         _ => T("Shift（左右どちらでも）", "Shift (either side)"),
     };
     internal static string NoFullscreen => T("全画面のアプリでは出さない", "Hide over full-screen apps");
