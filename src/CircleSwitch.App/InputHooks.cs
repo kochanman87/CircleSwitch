@@ -28,12 +28,17 @@ internal readonly record struct InputSignal(HoldSignal Kind, ScreenPoint Point, 
 /// - フック内で画面・ファイル・他プロセスに触れない。遅いと Windows に無言で外される（上限1秒）。
 ///   例外は、ホイールボタンを預かる前に1回だけ読む窓の情報（相手の応答を待たない読取りだけ。COM は使わない）。
 /// - 入力を送るのはフックを抜けた後（WheelButtonSender）。
+/// - 外されたら付け直す（HookWatch。2026-12-08 ドック接続の後に円が出なくなった）。
 /// </summary>
 internal sealed class InputHooks : IDisposable
 {
     private readonly Dispatcher _ui;
     private readonly Action<InputSignal> _onSignal;
     private readonly Action<Exception> _onError;
+    private readonly Action<string> _log;
+    private readonly HookWatch _watch = new(Tuning.HookGraceMilliseconds, Tuning.HookMisses);
+    private DispatcherTimer? _watchTimer;
+    private long? _noticedAt;
     private readonly Native.HookProc _keyboardProc;
     private readonly Native.HookProc _mouseProc;
     private HoldDetector _detector;
@@ -68,12 +73,14 @@ internal sealed class InputHooks : IDisposable
 
     internal int[] TriggerKeys { get; private set; }
 
-    internal InputHooks(Dispatcher ui, Func<AppSettings> settings, Action<InputSignal> onSignal, Action<Exception> onError)
+    /// <param name="log">動作状況に書く（画面スレッドで呼ぶ）。</param>
+    internal InputHooks(Dispatcher ui, Func<AppSettings> settings, Action<InputSignal> onSignal, Action<Exception> onError, Action<string> log)
     {
         _settings = settings;
         _ui = ui;
         _onSignal = onSignal;
         _onError = onError;
+        _log = log;
         _keyboardProc = OnKeyboard;
         _mouseProc = OnMouse;
         _wheel = Button(Native.VK_MBUTTON);
@@ -182,11 +189,10 @@ internal sealed class InputHooks : IDisposable
             _timer = new DispatcherTimer(DispatcherPriority.Send, _loop) { Interval = TimeSpan.FromMilliseconds(Tuning.PollMilliseconds) };
             _timer.Tick += OnTick;
 
-            var module = Native.GetModuleHandle(null);
-            _keyboard = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _keyboardProc, module, 0);
-            if (_keyboard == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
-            _mouse = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseProc, module, 0);
-            if (_mouse == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (!Hook(out int error)) throw new Win32Exception(error);
+            _watchTimer = new DispatcherTimer(DispatcherPriority.Background, _loop) { Interval = TimeSpan.FromMilliseconds(Tuning.HookCheckMilliseconds) };
+            _watchTimer.Tick += OnWatch;
+            _watchTimer.Start();
 
             _ready.Set();
             Dispatcher.Run();
@@ -208,6 +214,47 @@ internal sealed class InputHooks : IDisposable
             WheelButtonSender.Send(SideButtons.ForwardKey, forward.SendDown, forward.SendUp, forward.At);
             _ready.Set();
         }
+    }
+
+    /// <summary>
+    /// フックを付ける。付いていれば、新しく付けてから古い方を外す（その間は入力を処理しないので、取りこぼしも二重もない）。
+    /// 付けられなければ今のまま。
+    /// </summary>
+    private bool Hook(out int error)
+    {
+        var module = Native.GetModuleHandle(null);
+        var keyboard = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _keyboardProc, module, 0);
+        error = keyboard == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+        var mouse = keyboard == IntPtr.Zero ? IntPtr.Zero : Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseProc, module, 0);
+        if (keyboard != IntPtr.Zero && mouse == IntPtr.Zero) error = Marshal.GetLastWin32Error();
+        if (mouse == IntPtr.Zero)
+        {
+            if (keyboard != IntPtr.Zero) Native.UnhookWindowsHookEx(keyboard);
+            return false;
+        }
+        Unhook(); // Windows に外されていた物は、外しても何も起きない
+        _keyboard = keyboard;
+        _mouse = mouse;
+        _watch.Seen((uint)Environment.TickCount);
+        return true;
+    }
+
+    /// <summary>Windows が数えた最後の入力が、フックに来ていなければ付け直す。</summary>
+    private void OnWatch(object? sender, EventArgs e)
+    {
+        try
+        {
+            var info = new Native.LASTINPUTINFO { Size = (uint)Marshal.SizeOf<Native.LASTINPUTINFO>() };
+            if (!Native.GetLastInputInfo(ref info)) return;
+            if (!_watch.Check(info.Time, (uint)Environment.TickCount, InputReach.CanSeeRelease)) return;
+            if (!Hook(out _)) return; // 次の確認でまた試す
+
+            long now = Environment.TickCount64;
+            if (now - _noticedAt < Tuning.HookNoticeMilliseconds) return; // 初回（null）は比較が偽になり、書く
+            _noticedAt = now;
+            _ui.BeginInvoke(() => _log(Strings.InputRehooked));
+        }
+        catch (Exception ex) { Fail(ex); }
     }
 
     private void Unhook()
@@ -242,6 +289,7 @@ internal sealed class InputHooks : IDisposable
         {
             if (code >= 0)
             {
+                _watch.Seen((uint)Environment.TickCount);
                 UseNextDetector();
                 var data = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
                 int key = Normalize(data);
@@ -268,6 +316,7 @@ internal sealed class InputHooks : IDisposable
     {
         try
         {
+            if (code >= 0) _watch.Seen((uint)Environment.TickCount);
             int message = (int)wParam;
             if (code >= 0 && (message is Native.WM_MBUTTONDOWN or Native.WM_MBUTTONUP
                 || (message == Native.WM_MOUSEMOVE && _wheel.IsUndecided)))

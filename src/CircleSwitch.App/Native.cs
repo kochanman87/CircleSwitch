@@ -49,6 +49,9 @@ internal static class Native
     internal struct MSLLHOOKSTRUCT { public POINT Point; public uint MouseData, Flags, Time; public UIntPtr ExtraInfo; }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct LASTINPUTINFO { public uint Size, Time; }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
 
     internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
@@ -64,6 +67,7 @@ internal static class Native
     internal static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] internal static extern uint GetDoubleClickTime();
+    [DllImport("user32.dll")] internal static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
 
     // 窓の列挙

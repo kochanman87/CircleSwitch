@@ -85,6 +85,9 @@ internal static class Strings
         $"表示: {apps} アプリ（一覧 {readMs}ms＋描画 {drawMs}ms）",
         $"Shown: {apps} apps (list {readMs} ms + draw {drawMs} ms)");
     internal static string Cancelled => T("取消", "Cancelled");
+    internal static string InputRehooked => T(
+        "入力の監視に入力が届いていなかったため、付け直した",
+        "Input wasn't reaching the input monitor; reattached it");
     internal static string Switched(string app) => T($"切替: {app}", $"Switched: {app}");
     internal static string SwitchFailed(string app, ActivationResult result) => result switch
     {

@@ -123,4 +123,13 @@ public static class Tuning
     // 2026-11-26 保存の置き換えが一時的に断られた時のやり直し（JsonStore.ReplaceWithRetry）。
     // 実測では 20ms 後の1回目で7回とも成功。余裕を見て3回まで（最悪 60ms 画面スレッドが待つ。断られた時だけ）。
     public const int SaveRetryCount = 3, SaveRetryDelayMilliseconds = 20;
+
+    // 2026-12-08 入力の監視の見張り（HookWatch）。ドック接続で画面を増やした後に Shift で円が出なくなった（再起動で直った）。
+    // 確かめる間隔と、入力がフックに届くまでの猶予。猶予は普段の遅れ（数ms）より十分長く、Windows が外す上限（1秒）より短い。
+    // 「届いていない」が2回続いたら付け直す（管理者の窓から戻った直後など、一時的に見えなかっただけの時に付け直さない）。
+    // 気付くまで、外された後の最初の入力から1〜2秒。付け直しても入力は失わない（同じスレッドで付けてから外す）。
+    public const int HookCheckMilliseconds = 500, HookGraceMilliseconds = 300, HookMisses = 2;
+
+    // 2026-12-08 付け直しを動作状況に書く間隔の下限。見えない入力を作る物が常にある環境で、記録を埋めない。
+    public const int HookNoticeMilliseconds = 60000;
 }

@@ -47,7 +47,7 @@ internal sealed class SwitcherController : IDisposable
         _readOnly = readOnly;
         _popup.Configure(keeper.Current);
         _log = log;
-        _hooks = new InputHooks(Dispatcher.CurrentDispatcher, () => _keeper.Current, OnSignal, onFatal);
+        _hooks = new InputHooks(Dispatcher.CurrentDispatcher, () => _keeper.Current, OnSignal, onFatal, log);
         _popup.Dropped += Drop;
         _popup.Clicked += point => _hooks.Click(point, ClickTargetAt(point));
         _popup.MiddleClicked += Close;
