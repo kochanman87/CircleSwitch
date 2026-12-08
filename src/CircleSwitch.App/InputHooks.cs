@@ -143,8 +143,9 @@ internal sealed class InputHooks : IDisposable
                 Native.VK_MBUTTON),
             IsHeld,
             () => ShowGuard.MayShow(_settings()),
-            // 設定の参照を読むだけ（ファイルに触れない）。開く時に毎回読むので、判定器の作り直しは要らない
-            () => _settings().KeepOpen);
+            // 設定の参照を読むだけ（ファイルに触れない）。開く時に毎回読むので、判定器の作り直しは要らない。
+            // キーボードと戻る・進むで別の設定（2026-11-29 ユーザー指示）
+            key => _settings().KeepsOpen(side: SideButtons.IsButton(key)));
 
     // 預かった押下は Windows の押下状態に出ない
     private bool IsHeld(int key) => Native.IsKeyDown(key)

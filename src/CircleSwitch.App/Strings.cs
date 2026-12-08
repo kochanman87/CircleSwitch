@@ -199,7 +199,8 @@ internal static class Strings
     internal static string SideForward => T("進む", "Forward");
     // 2026-11-28 ユーザー決定（案A）: 「動作」の行に「離した時 [閉じる｜残す]」
     internal static string ActionLabel => T("動作", "Behavior");
-    internal static string ReleaseLabel => T("離した時", "On release");
+    internal static string ReleaseKeyLabel => T("キーを離した時", "On key release");
+    internal static string ReleaseSideLabel => T("戻る・進むを離した時", "On Back / Forward release");
     internal static string ReleaseClose => T("閉じる", "Close");
     internal static string ReleaseKeep => T("残す", "Keep open");
     internal static string WheelDontUse => T("使わない", "Don't use");

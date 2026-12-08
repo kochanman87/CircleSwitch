@@ -16,6 +16,9 @@ public static class SideButtons
     /// <summary>Windows の仮想キー（XBUTTON1＝戻る、XBUTTON2＝進む）。</summary>
     public const int BackKey = 0x05, ForwardKey = 0x06;
 
+    /// <summary>戻る・進むボタンか（キーボードのキーではない）。</summary>
+    public static bool IsButton(int key) => key is BackKey or ForwardKey;
+
     /// <summary>長押しで開くボタンの仮想キー。使わないなら null。</summary>
     public static int? KeyOf(SideButton setting) => setting switch
     {

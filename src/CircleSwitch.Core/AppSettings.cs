@@ -76,8 +76,18 @@ public sealed record AppSettings
     /// 長押し（キー・戻る・進む）で開いた円を、離しても残す（2026-11-28 ユーザー指示。画面の文言は「離した時 [閉じる｜残す]」）。
     /// 残した円はダブルクリックで開いた円と同じ閉じ方（アプリの左クリックで切り替えて閉じる、中央・外のクリックで閉じる）。
     /// 初期値は閉じる（今までどおり）。既定値ありの追加なので版は上げない。
+    /// 2026-11-29 ユーザー指示でキーボードとマウスに分けた。これはキーボード（呼び出しキーの長押し）の方。
     /// </summary>
     public bool KeepOpen { get; init; }
+
+    /// <summary>
+    /// マウス（戻る・進むボタンの長押し）で開いた円を、離しても残す（2026-11-29 ユーザー指示で KeepOpen から分けた）。
+    /// 分ける前の設定ファイルには無いので null。その時は KeepOpen を引き継ぐ（Normalize）。
+    /// </summary>
+    public bool? KeepOpenSide { get; init; }
+
+    /// <summary>その長押しで開いた円を離しても残すか。side: 戻る・進むボタンで開いた。</summary>
+    public bool KeepsOpen(bool side) => side ? KeepOpenSide ?? KeepOpen : KeepOpen;
 
     /// <summary>起動時に新しい版を確認する（2026-11-26 ユーザー指示。CursorJump と同じく初期値は確認する）。インストール版でだけ効く。</summary>
     public bool CheckUpdates { get; init; } = true;
@@ -137,6 +147,7 @@ public sealed record AppSettings
             // 長押し（Hold）は 2026-11-23 に廃止。保存済みの Hold と不明な値は「使わない」として読む
             Wheel = Wheel == WheelOpen.DoubleClick ? WheelOpen.DoubleClick : WheelOpen.Off,
             Side = Enum.IsDefined(Side) ? Side : SideButton.Off,
+            KeepOpenSide = KeepOpenSide ?? KeepOpen,
             SkippedVersion = SkippedVersion ?? "",
             Language = Enum.IsDefined(Language) ? Language : UiLanguage.Auto,
             Theme = Enum.IsDefined(Theme) ? Theme : UiTheme.Dark,

@@ -43,8 +43,11 @@ public sealed record HoldOptions(
 /// isDown は「いま処理中の入力を反映する前」の押下状態を返す前提（Windows の低レベルフックの仕様）。
 /// 1本のスレッドからだけ呼ぶ。
 /// </summary>
-/// <param name="keepOpen">長押しで開いた円を離しても残すか（設定 KeepOpen）。開く時に毎回読む。</param>
-public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Func<bool>? mayShow = null, Func<bool>? keepOpen = null)
+/// <param name="keepOpen">
+/// 長押しで開いた円を離しても残すか。引数は開いたキー・ボタン（キーボードとマウスで別の設定。2026-11-29 ユーザー指示）。
+/// 開く時に毎回読む。
+/// </param>
+public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Func<bool>? mayShow = null, Func<int, bool>? keepOpen = null)
 {
     private enum State { Idle, Pending, Showing, Blocked }
 
@@ -196,7 +199,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
 
         _state = State.Showing;
         _releaseSelects = true;
-        if (keepOpen?.Invoke() == true)
+        if (keepOpen?.Invoke(_key) == true)
         {
             // 離すキーを持たない表示にする。押したままのキーは「他に押されている物」として残す
             if (!options.NeverHeld.Contains(_key)) _pressed.Add(_key);
