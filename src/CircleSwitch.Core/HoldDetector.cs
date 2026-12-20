@@ -66,6 +66,10 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     private const int NoKey = 0;
 
     private readonly HashSet<int> _pressed = [];
+
+    // 他のアプリが作った押下（PowerToys の割り当て等）を最後に見た時刻。離しが来ないまま残ることがあるので、
+    // 押されている扱いは Tuning.InjectedHeldMilliseconds まで（2026-12-20）
+    private readonly Dictionary<int, long> _injectedAt = [];
     private State _state;
     private int _key;
     private long _since;
@@ -103,11 +107,11 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     public void CancelClose() => _closeKey = NoKey;
 
     /// <summary>何も押されていなくて、円も出ていない。</summary>
-    public bool IsFree() => _state == State.Idle && !IsAnythingElseHeld(NoKey);
+    public bool IsFree(long now) => _state == State.Idle && !IsAnythingElseHeld(NoKey, now);
 
-    public HoldSignal Latch()
+    public HoldSignal Latch(long now)
     {
-        if (_state != State.Idle || IsAnythingElseHeld(options.LatchButton)) return HoldSignal.None;
+        if (_state != State.Idle || IsAnythingElseHeld(options.LatchButton, now)) return HoldSignal.None;
         _key = NoKey;
         _state = State.Showing;
         _releaseSelects = false;
@@ -118,7 +122,13 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
     }
 
     /// <param name="synthetic">Windows が作る偽の Shift（テンキー操作時）。割込みとして扱う。</param>
-    public HoldSignal KeyDown(int key, long now, bool synthetic = false)
+    /// <param name="injected">
+    /// 他のアプリが作った押下（低レベルフックの LLKHF_INJECTED）。割込みとしては同じに扱うが、
+    /// 「押されている」と数えるのは最後に見てから Tuning.InjectedHeldMilliseconds まで。
+    /// PowerToys で英数キーを Tab に割り当てると、英数の離しが来ないため Tab の押下だけが届き、
+    /// Windows の押下状態でも Tab が押されたままになる（2026-12-16 調査）。いつまでも数えると2回押し・長押しで開かなくなる。
+    /// </param>
+    public HoldSignal KeyDown(int key, long now, bool synthetic = false, bool injected = false)
     {
         if (synthetic) return Interrupt();
 
@@ -152,7 +162,12 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
             }
         }
 
-        if (!options.NeverHeld.Contains(key)) _pressed.Add(key);
+        if (!options.NeverHeld.Contains(key))
+        {
+            _pressed.Add(key);
+            if (injected) _injectedAt[key] = now;
+            else _injectedAt.Remove(key);
+        }
         if (IsTyping(key))
         {
             // 大文字の入力（Shift を押したまま A）で、A の前に円が出てしまった。すぐ消す（2026-12-09 ユーザー指示）
@@ -179,6 +194,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         if (synthetic) return Interrupt();
 
         _pressed.Remove(key);
+        _injectedAt.Remove(key);
         if (key == _closeKey) _closeKey = NoKey;
         if (_state == State.Idle || key != _key) return HoldSignal.None;
 
@@ -238,7 +254,7 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         if (options.HoldKeys is { } holds && !holds.Contains(_key)) return HoldSignal.None; // 2回押しだけのキー
 
         // 全画面・除外アプリの時は「表示中」にしない（表示中にすると右クリックを止めてしまう）
-        if (IsAnythingElseHeld(_key) || mayShow?.Invoke() == false)
+        if (IsAnythingElseHeld(_key, now) || mayShow?.Invoke() == false)
         {
             _state = State.Blocked;
             return HoldSignal.None;
@@ -320,13 +336,17 @@ public sealed class HoldDetector(HoldOptions options, Func<int, bool> isDown, Fu
         _since = now;
         _closedByHold = false;
         _pressed.Remove(key);
+        _injectedAt.Remove(key);
         // 既に押されていた（起動前から押していた等）なら、長さが分からないので成立させない。
-        _state = isDown(key) || IsAnythingElseHeld(key) ? State.Blocked : State.Pending;
+        _state = isDown(key) || IsAnythingElseHeld(key, now) ? State.Blocked : State.Pending;
     }
 
-    private bool IsAnythingElseHeld(int except)
+    private bool IsAnythingElseHeld(int except, long now)
     {
-        _pressed.RemoveWhere(k => !isDown(k));
+        // 他のアプリが作った押下は、Windows の押下状態も離しが来るまで「押されたまま」なので、時間で見切る
+        _pressed.RemoveWhere(k => !isDown(k)
+            || (_injectedAt.TryGetValue(k, out long at) && now - at > Tuning.InjectedHeldMilliseconds));
+        foreach (int k in _injectedAt.Keys.Where(k => !_pressed.Contains(k)).ToList()) _injectedAt.Remove(k);
         return _pressed.Any(k => k != except) || options.AlsoWatchHeld.Any(k => k != except && isDown(k));
     }
 

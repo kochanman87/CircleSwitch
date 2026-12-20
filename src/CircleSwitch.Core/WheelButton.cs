@@ -55,7 +55,7 @@ public sealed class WheelButton(int button, int moveLimit, int unseenLimit, Acti
         {
             bool second = mode == WheelOpen.DoubleClick && now - _since <= _window
                 && !_gate.MovedAway(point, moveLimit) && blocked() is null;
-            if (second && detector.Latch() == HoldSignal.Show)
+            if (second && detector.Latch(now) == HoldSignal.Show)
             {
                 _gate.TakeOver();
                 note(WheelNote.Opened);
@@ -107,7 +107,7 @@ public sealed class WheelButton(int button, int moveLimit, int unseenLimit, Acti
             }
             else
             {
-                take = detector.IsFree();
+                take = detector.IsFree(now);
                 if (!take) note(WheelNote.OtherHeld);
             }
         }

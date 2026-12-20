@@ -10,6 +10,8 @@ internal static class Native
 {
     internal const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
     internal const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
+    // 低レベルフックの KBDLLHOOKSTRUCT.Flags: 他のアプリが SendInput 等で作った入力
+    internal const uint LLKHF_INJECTED = 0x10;
     internal const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_MBUTTONDOWN = 0x207, WM_MBUTTONUP = 0x208, WM_XBUTTONDOWN = 0x20B, WM_XBUTTONUP = 0x20C;
     internal const int WM_MOUSEWHEEL = 0x20A, WM_MOUSEHWHEEL = 0x20E;
     internal const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;

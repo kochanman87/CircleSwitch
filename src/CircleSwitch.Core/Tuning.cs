@@ -9,6 +9,11 @@ public static class Tuning
     // 2026-11-23: ホイールの長押しを廃止し、呼び出しキー専用になった。
     public const int HoldMilliseconds = 350;
 
+    // 2026-12-20: 他のアプリが作ったキーの押下（PowerToys の割り当て等）を「押されている」と数える長さ。
+    // 押したままの割り当てキーは自動連打のたびに作り直されるので、Windows の既定の連打開始（約500ms）に合わせた。
+    // 離しが来ないまま残った押下（英数キーを Tab に割り当てた時の Tab）は、これを過ぎたら数えない。
+    public const int InjectedHeldMilliseconds = 500;
+
     // 2026-11-22: 長押し判定の時計。Windows の既定のタイマー刻み（約15.6ms）に合わせた。
     public const int PollMilliseconds = 15;
 
