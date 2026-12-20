@@ -310,7 +310,7 @@ internal sealed class InputHooks : IDisposable
                 var signal = HoldSignal.None;
 
                 if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN)
-                    signal = _detector.KeyDown(key, Environment.TickCount64, synthetic);
+                    signal = _detector.KeyDown(key, Environment.TickCount64, synthetic, injected: (data.Flags & Native.LLKHF_INJECTED) != 0);
                 else if (message is Native.WM_KEYUP or Native.WM_SYSKEYUP)
                     signal = _detector.KeyUp(key, synthetic, Environment.TickCount64);
 
